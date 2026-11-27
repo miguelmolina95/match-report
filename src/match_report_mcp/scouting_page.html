@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scouting report</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f7;
+  --surface: #fcfcfb;
+  --ink: #0b0b0b;
+  --ink-2: #52514e;
+  --muted: #898781;
+  --grid: #e1e0d9;
+  --axis: #c3c2b7;
+  --ring: rgba(11, 11, 11, 0.10);
+  --accent: #2a78d6;
+  --accent-wash: rgba(42, 120, 214, 0.10);
+  --pitch-line: #c3c2b7;
+  --warn-bg: #fdf3dc;
+  --warn-ink: #5c4300;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #0d0d0d;
+    --surface: #1a1a19;
+    --ink: #f0efec;
+    --ink-2: #c3c2b7;
+    --muted: #898781;
+    --grid: #2c2c2a;
+    --axis: #383835;
+    --ring: rgba(255, 255, 255, 0.10);
+    --accent: #3987e5;
+    --accent-wash: rgba(57, 135, 229, 0.16);
+    --pitch-line: #4a4a46;
+    --warn-bg: #3a2f12;
+    --warn-ink: #f3dca0;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0d0d0d;
+  --surface: #1a1a19;
+  --ink: #f0efec;
+  --ink-2: #c3c2b7;
+  --muted: #898781;
+  --grid: #2c2c2a;
+  --axis: #383835;
+  --ring: rgba(255, 255, 255, 0.10);
+  --accent: #3987e5;
+  --accent-wash: rgba(57, 135, 229, 0.16);
+  --pitch-line: #4a4a46;
+  --warn-bg: #3a2f12;
+  --warn-ink: #f3dca0;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--page);
+  color: var(--ink);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+main { max-width: 1160px; margin: 0 auto; padding: 32px 24px 48px; }
+h1, h2, h3, p { margin: 0; }
+.eyebrow { color: var(--ink-2); font-size: 13px; letter-spacing: 0.02em; }
+h1 { font-size: 40px; line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; margin-top: 6px; }
+.meta { color: var(--ink-2); margin-top: 8px; }
+.meta span + span::before { content: "·"; margin: 0 8px; color: var(--muted); }
+
+.tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-top: 24px; }
+.tile { background: var(--surface); border: 1px solid var(--ring); border-radius: 10px; padding: 12px 14px; }
+.tile .k { color: var(--ink-2); font-size: 12.5px; }
+.tile .v { font-size: 26px; font-weight: 650; margin-top: 2px; line-height: 1.15; }
+.tile .s { color: var(--muted); font-size: 12px; margin-top: 2px; }
+
+.note { margin-top: 20px; color: var(--ink-2); font-size: 14px; }
+.warn { margin-top: 12px; background: var(--warn-bg); color: var(--warn-ink); border-radius: 8px; padding: 10px 14px; font-size: 14px; }
+
+.layout { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 20px; margin-top: 20px; align-items: start; }
+.card { background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; padding: 18px 20px 20px; }
+.card + .card { margin-top: 20px; }
+.card h2 { font-size: 16px; font-weight: 650; }
+.card .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+
+.cat { margin-top: 18px; }
+.cat h3 { font-size: 12px; font-weight: 650; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 4px; }
+.row { display: grid; grid-template-columns: minmax(0, 1.25fr) 58px minmax(0, 1.4fr) 34px; align-items: center; gap: 10px; padding: 5px 6px; margin: 0 -6px; border-radius: 6px; cursor: default; }
+.row:hover, .row:focus-visible { background: var(--accent-wash); outline: none; }
+.row .label { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .val { font-size: 13.5px; color: var(--ink-2); text-align: right; font-variant-numeric: tabular-nums; }
+.row .pct { font-size: 13.5px; font-weight: 650; text-align: right; font-variant-numeric: tabular-nums; }
+.row.na .pct, .row.na .val { color: var(--muted); font-weight: 400; }
+.track { position: relative; height: 10px; }
+.track::before { content: ""; position: absolute; left: 0; right: 0; top: 4.5px; height: 1px; background: var(--grid); }
+.track .mid { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--axis); }
+.track .fill { position: absolute; left: 0; top: 1px; height: 8px; background: var(--accent); border-radius: 0 4px 4px 0; }
+.scale { display: grid; grid-template-columns: minmax(0, 1.25fr) 58px minmax(0, 1.4fr) 34px; gap: 10px; margin-top: 14px; color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.scale .ticks { display: flex; justify-content: space-between; }
+
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+.tabs button { font: inherit; font-size: 13px; color: var(--ink-2); background: transparent; border: 1px solid var(--ring); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+.tabs button:hover { background: var(--accent-wash); }
+.tabs button[aria-selected="true"] { color: var(--ink); border-color: var(--accent); background: var(--accent-wash); font-weight: 600; }
+.pitch { margin-top: 14px; }
+.pitch svg { display: block; width: 100%; height: auto; overflow: hidden; }
+.map-caption { color: var(--ink-2); font-size: 13px; margin-top: 10px; min-height: 20px; }
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; color: var(--ink-2); font-size: 12.5px; margin-top: 8px; }
+.legend .ramp { width: 96px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, transparent, var(--accent)); border: 1px solid var(--ring); }
+.legend svg { vertical-align: middle; margin-right: 4px; }
+
+table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+th { text-align: left; color: var(--muted); font-weight: 500; font-size: 12.5px; padding: 6px 0; border-bottom: 1px solid var(--grid); }
+td { padding: 8px 0; border-bottom: 1px solid var(--grid); vertical-align: top; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+td .t { color: var(--muted); font-size: 12.5px; }
+tr:last-child td { border-bottom: 0; }
+
+details { margin-top: 28px; color: var(--ink-2); font-size: 14px; }
+summary { cursor: pointer; color: var(--ink); font-weight: 600; }
+details dl { display: grid; grid-template-columns: minmax(160px, 220px) 1fr; gap: 6px 16px; margin: 14px 0 0; }
+details dt { color: var(--ink); }
+details dd { margin: 0; }
+details p { margin-top: 10px; max-width: 75ch; }
+footer { margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--grid); color: var(--muted); font-size: 13px; display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; }
+
+#tip { position: fixed; z-index: 10; pointer-events: none; max-width: 280px; background: var(--surface); color: var(--ink); border: 1px solid var(--ring); border-radius: 8px; padding: 8px 10px; font-size: 13px; box-shadow: 0 6px 24px rgba(0,0,0,0.14); opacity: 0; transition: opacity 80ms; }
+#tip.on { opacity: 1; }
+#tip b { display: block; font-weight: 650; margin-bottom: 2px; }
+#tip .d { color: var(--ink-2); margin-top: 4px; }
+
+@media (max-width: 900px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+  main { padding: 20px 16px 36px; }
+  h1 { font-size: 30px; }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .row, .scale { grid-template-columns: minmax(0, 1fr) 50px minmax(0, 1fr) 30px; gap: 8px; }
+  details dl { grid-template-columns: 1fr; }
+  details dd { margin-bottom: 8px; }
+}
+@media print {
+  body { background: #fff; }
+  .tabs { display: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="eyebrow" id="eyebrow"></p>
+    <h1 id="name"></h1>
+    <p class="meta" id="meta"></p>
+  </header>
+  <section class="tiles" id="tiles" aria-label="Season totals"></section>
+  <p class="note" id="note"></p>
+  <div id="warn"></div>
+
+  <div class="layout">
+    <section class="card" aria-labelledby="profile-h">
+      <h2 id="profile-h">Percentile profile</h2>
+      <p class="sub" id="profile-sub"></p>
+      <div id="cats"></div>
+      <div class="scale" aria-hidden="true"><span></span><span></span><span class="ticks"><span>0</span><span>50</span><span>100</span></span><span></span></div>
+    </section>
+
+    <div>
+      <section class="card" aria-labelledby="maps-h">
+        <h2 id="maps-h">On the pitch</h2>
+        <p class="sub" id="map-sub">Whole season · attacking left to right</p>
+        <div class="tabs" role="tablist" id="tabs"></div>
+        <div class="pitch" id="pitch"></div>
+        <p class="map-caption" id="caption"></p>
+        <div class="legend" id="legend"></div>
+      </section>
+
+      <section class="card" aria-labelledby="sim-h">
+        <h2 id="sim-h">Most similar profiles</h2>
+        <p class="sub" id="sim-sub"></p>
+        <table>
+          <thead><tr><th>Player</th><th class="num">Minutes</th><th class="num">Similarity</th></tr></thead>
+          <tbody id="similar"></tbody>
+        </table>
+      </section>
+    </div>
+  </div>
+
+  <details>
+    <summary>How these numbers are made</summary>
+    <p id="method"></p>
+    <dl id="defs"></dl>
+  </details>
+
+  <footer>
+    <span>Data: StatsBomb Open Data</span>
+    <span id="generated">Generated by match-report</span>
+  </footer>
+</main>
+<div id="tip" role="tooltip"></div>
+
+<script type="application/json" id="report-data">/*__DATA__*/</script>
+<script>
+(function () {
+  "use strict";
+  var D = JSON.parse(document.getElementById("report-data").textContent);
+  var P = D.profile, pl = P.player;
+  var NS = "http://www.w3.org/2000/svg";
+
+  function el(tag, attrs, text) {
+    var n = document.createElement(tag);
+    if (attrs) for (var k in attrs) n.setAttribute(k, attrs[k]);
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function svg(tag, attrs) {
+    var n = document.createElementNS(NS, tag);
+    for (var k in attrs) n.setAttribute(k, attrs[k]);
+    return n;
+  }
+  function fmt(v, dp) { return v == null ? "–" : Number(v).toFixed(dp); }
+  function ordinal(n) {
+    var s = ["th", "st", "nd", "rd"], v = n % 100;
+    return n + (s[(v - 20) % 10] || s[v] || s[0]);
+  }
+  function metricValue(m) {
+    if (m.value == null) return "–";
+    if (m.unit === "%") return Math.round(m.value * 100) + "%";
+    return fmt(m.value, Math.abs(m.value) >= 10 ? 1 : 2);
+  }
+
+  // ------------------------------------------------------------ tooltip
+  var tip = document.getElementById("tip");
+  function showTip(evt, title, lines, desc) {
+    tip.textContent = "";
+    tip.appendChild(el("b", null, title));
+    (lines || []).forEach(function (l) { tip.appendChild(el("div", null, l)); });
+    if (desc) tip.appendChild(el("div", { "class": "d" }, desc));
+    tip.classList.add("on");
+    moveTip(evt);
+  }
+  function moveTip(evt) {
+    var r = tip.getBoundingClientRect(), pad = 14;
+    var x, y;
+    if (evt.clientX != null && evt.type.indexOf("pointer") === 0) { x = evt.clientX + pad; y = evt.clientY + pad; }
+    else { var b = evt.target.getBoundingClientRect(); x = b.left; y = b.bottom + 6; }
+    if (x + r.width > window.innerWidth - 8) x = Math.max(8, x - r.width - 2 * pad);
+    if (y + r.height > window.innerHeight - 8) y = Math.max(8, y - r.height - 2 * pad);
+    tip.style.left = x + "px"; tip.style.top = y + "px";
+  }
+  function hideTip() { tip.classList.remove("on"); }
+  function bindTip(node, fn) {
+    node.addEventListener("pointerenter", fn);
+    node.addEventListener("pointermove", moveTip);
+    node.addEventListener("pointerleave", hideTip);
+    node.addEventListener("focus", fn);
+    node.addEventListener("blur", hideTip);
+  }
+
+  // ------------------------------------------------------------ header
+  document.title = pl.name + " · Scouting report";
+  document.getElementById("eyebrow").textContent = "Scouting report · " + D.competition + " " + D.season;
+  document.getElementById("name").textContent = pl.name;
+  var meta = document.getElementById("meta");
+  [pl.teams.join(" / "), pl.position + " (" + P.role + ")", pl.country].forEach(function (t) {
+    if (t) meta.appendChild(el("span", null, t));
+  });
+
+  var T = P.totals;
+  var per90 = function (v) { return pl.minutes ? fmt(v * 90 / pl.minutes, 2) + " per 90" : ""; };
+  var tiles = [
+    ["Minutes", pl.minutes.toLocaleString(), pl.apps + " apps, " + pl.starts + " starts"],
+    ["Non-penalty goals", String(T.np_goals || 0), T.pens ? "+" + (T.pen_goals || 0) + " of " + T.pens + " penalties" : "no penalties taken"],
+    ["Non-penalty xG", fmt(T.np_xg, 1), per90(T.np_xg)],
+    ["Assists", String(T.assists || 0), (T.key_passes || 0) + " key passes"],
+    ["Expected assists", fmt(T.xa, 1), per90(T.xa)],
+    ["Progressive actions", String((T.prog_passes || 0) + (T.prog_carries || 0)), (T.prog_passes || 0) + " passes, " + (T.prog_carries || 0) + " carries"],
+  ];
+  var tilesEl = document.getElementById("tiles");
+  tiles.forEach(function (t) {
+    var d = el("div", { "class": "tile" });
+    d.appendChild(el("div", { "class": "k" }, t[0]));
+    d.appendChild(el("div", { "class": "v" }, t[1]));
+    d.appendChild(el("div", { "class": "s" }, t[2]));
+    tilesEl.appendChild(d);
+  });
+
+  document.getElementById("note").textContent = "Percentiles compare " + pl.name + " with " + P.comparison.description + ". 50 is the middle of that group.";
+  if (P.small_sample) {
+    document.getElementById("warn").appendChild(el("p", { "class": "warn" },
+      "Only " + pl.minutes + " minutes this season, under the " + P.comparison.min_minutes + " needed to join the comparison group. Rates this small move a lot from one match to the next, so read the percentiles as a rough guide."));
+  }
+  document.getElementById("profile-sub").textContent = "Per 90 minutes · grouped by what matters most for a " + P.role;
+
+  // ------------------------------------------------------------ percentile rows
+  var cats = document.getElementById("cats");
+  P.category_order.forEach(function (cat) {
+    var rows = P.metrics.filter(function (m) { return m.category === cat; });
+    if (!rows.length) return;
+    var box = el("div", { "class": "cat" });
+    box.appendChild(el("h3", null, cat));
+    rows.forEach(function (m) {
+      var r = el("div", { "class": "row" + (m.percentile == null ? " na" : ""), tabindex: "0" });
+      r.appendChild(el("span", { "class": "label" }, m.label));
+      r.appendChild(el("span", { "class": "val" }, metricValue(m)));
+      var track = el("span", { "class": "track", "aria-hidden": "true" });
+      track.appendChild(el("span", { "class": "mid" }));
+      if (m.percentile != null) {
+        var f = el("span", { "class": "fill" });
+        f.style.width = Math.max(m.percentile, 1.5) + "%";
+        track.appendChild(f);
+      }
+      r.appendChild(track);
+      r.appendChild(el("span", { "class": "pct" }, m.percentile == null ? "–" : String(m.percentile)));
+      r.setAttribute("aria-label", m.label + ": " + metricValue(m) + (m.percentile == null ? ", not ranked" : ", " + ordinal(m.percentile) + " percentile"));
+      bindTip(r, function (evt) {
+        var lines = [];
+        if (m.percentile != null) {
+          lines.push(ordinal(m.percentile) + " percentile · ranked " + m.rank + " of " + m.pool_size);
+        } else {
+          lines.push(m.value == null ? "Not enough attempts to rate" : "Not ranked");
+        }
+        lines.push("Value: " + metricValue(m));
+        showTip(evt, m.label, lines, m.definition);
+      });
+      box.appendChild(r);
+    });
+    cats.appendChild(box);
+  });
+
+  // ------------------------------------------------------------ pitch maps
+  function pitch() {
+    var s = svg("svg", { viewBox: "-2 -2 124 84", role: "img" });
+    var g = svg("g", { fill: "none", stroke: "var(--pitch-line)", "stroke-width": "1", "vector-effect": "non-scaling-stroke" });
+    var parts = [
+      ["rect", { x: 0, y: 0, width: 120, height: 80 }],
+      ["line", { x1: 60, y1: 0, x2: 60, y2: 80 }],
+      ["circle", { cx: 60, cy: 40, r: 10 }],
+      ["rect", { x: 0, y: 18, width: 18, height: 44 }],
+      ["rect", { x: 102, y: 18, width: 18, height: 44 }],
+      ["rect", { x: 0, y: 30, width: 6, height: 20 }],
+      ["rect", { x: 114, y: 30, width: 6, height: 20 }],
+      ["rect", { x: -2, y: 36, width: 2, height: 8 }],
+      ["rect", { x: 120, y: 36, width: 2, height: 8 }],
+    ];
+    parts.forEach(function (p) {
+      var n = svg(p[0], p[1]); n.setAttribute("vector-effect", "non-scaling-stroke"); g.appendChild(n);
+    });
+    [[12, 40], [108, 40], [60, 40]].forEach(function (c) { g.appendChild(svg("circle", { cx: c[0], cy: c[1], r: 0.5, fill: "var(--pitch-line)", stroke: "none" })); });
+    var arcs = svg("path", { d: "M18 32 A10 10 0 0 1 18 48 M102 32 A10 10 0 0 0 102 48", "vector-effect": "non-scaling-stroke" });
+    g.appendChild(arcs);
+    return { root: s, lines: g };
+  }
+
+  var GX = D.grid[0], GY = D.grid[1];
+  var maps = [
+    { id: "touch", label: "Touches", kind: "heat", data: D.touch, noun: "on-ball actions",
+      caption: "Where they had the ball: passes, receptions, shots, take-ons, clearances, interceptions and recoveries." },
+    { id: "defence", label: "Defensive actions", kind: "heat", data: D.defence, noun: "defensive actions",
+      caption: "Where they defended: pressures, tackles, interceptions, recoveries, blocks and clearances." },
+    { id: "shots", label: "Shots", kind: "shots", data: D.shots,
+      caption: "Non-penalty shots, sized by xG." },
+    { id: "pp", label: "Progressive passes", kind: "arrows", data: D.prog_passes, noun: "progressive passes",
+      caption: "Completed open-play passes that moved the ball at least 25% and 10 m closer to goal." },
+    { id: "pc", label: "Progressive carries", kind: "arrows", data: D.prog_carries, noun: "progressive carries",
+      caption: "Carries that moved the ball at least 25% and 10 m closer to goal." },
+  ];
+
+  var pitchEl = document.getElementById("pitch"), caption = document.getElementById("caption"), legend = document.getElementById("legend");
+  var tabs = document.getElementById("tabs");
+
+  function draw(map) {
+    pitchEl.textContent = ""; legend.textContent = "";
+    document.getElementById("map-sub").textContent = map.kind === "shots"
+      ? "Whole season · attacking half, goal at the top" : "Whole season · attacking left to right";
+    var p = pitch();
+    p.root.setAttribute("aria-label", map.label + " map");
+    var marks = svg("g", {});
+
+    if (map.kind === "heat") {
+      var max = Math.max.apply(null, map.data.concat([1]));
+      var total = map.data.reduce(function (a, b) { return a + b; }, 0);
+      for (var i = 0; i < map.data.length; i++) {
+        var v = map.data[i];
+        var cx = (i % GX) * 10, cy = Math.floor(i / GX) * 10;
+        var cell = svg("rect", { x: cx + 0.3, y: cy + 0.3, width: 9.4, height: 9.4, rx: 0.8,
+          fill: "var(--accent)", "fill-opacity": v ? (0.06 + 0.84 * v / max).toFixed(3) : 0 });
+        (function (v) {
+          bindTip(cell, function (evt) {
+            showTip(evt, v + " " + map.noun, [total ? Math.round(100 * v / total) + "% of the season total" : ""]);
+          });
+        })(v);
+        marks.appendChild(cell);
+      }
+      p.root.appendChild(marks); p.root.appendChild(p.lines);
+      legend.appendChild(el("span", null, "Fewer"));
+      legend.appendChild(el("span", { "class": "ramp", "aria-hidden": "true" }));
+      legend.appendChild(el("span", null, "More"));
+      legend.appendChild(el("span", null, total.toLocaleString() + " " + map.noun + " in all"));
+      caption.textContent = map.caption;
+    } else if (map.kind === "shots") {
+      // Attacking half only, turned so the goal is at the top: shots cluster in
+      // a small area and a full pitch would leave them too small to read.
+      p.root.setAttribute("viewBox", "-2 -4 84 66");
+      var turned = svg("g", { transform: "translate(0,120) rotate(-90)" });
+      turned.appendChild(p.lines); turned.appendChild(marks); p.root.appendChild(turned);
+      // Misses first and goals last, so a goal is never hidden under a bigger miss.
+      var shots = map.data.slice().sort(function (a, b) { return (a[3] - b[3]) || (b[2] - a[2]); });
+      var goals = 0, xg = 0;
+      shots.forEach(function (s) {
+        goals += s[3]; xg += s[2];
+        var r = 0.5 + 3.4 * Math.sqrt(s[2]);
+        var c = svg("circle", { cx: s[0], cy: s[1], r: r.toFixed(2),
+          fill: s[3] ? "var(--accent)" : "var(--surface)", "fill-opacity": s[3] ? 1 : 0.6,
+          stroke: s[3] ? "var(--surface)" : "var(--accent)", "stroke-width": s[3] ? 0.5 : 0.45 });
+        bindTip(c, function (evt) { showTip(evt, s[3] ? "Goal" : "No goal", ["xG " + s[2].toFixed(2)]); });
+        marks.appendChild(c);
+      });
+      var lg = function (filled, text) {
+        var w = el("span");
+        var s = svg("svg", { width: 12, height: 12, viewBox: "0 0 12 12", "aria-hidden": "true" });
+        s.appendChild(svg("circle", { cx: 6, cy: 6, r: 4.5, fill: filled ? "var(--accent)" : "var(--surface)", stroke: "var(--accent)", "stroke-width": 1.5 }));
+        w.appendChild(s); w.appendChild(document.createTextNode(text)); return w;
+      };
+      legend.appendChild(lg(true, "Goal"));
+      legend.appendChild(lg(false, "No goal"));
+      legend.appendChild(el("span", null, "Larger circle = better chance"));
+      caption.textContent = shots.length
+        ? map.caption + " " + shots.length + " shots, " + goals + " goals from " + xg.toFixed(1) + " xG."
+        : "No non-penalty shots this season.";
+    } else {
+      p.root.appendChild(p.lines);
+      var defs = svg("defs", {});
+      var mk = svg("marker", { id: "head", viewBox: "0 0 6 6", refX: 5, refY: 3, markerWidth: 4, markerHeight: 4, orient: "auto-start-reverse" });
+      mk.appendChild(svg("path", { d: "M0 0 L6 3 L0 6 Z", fill: "var(--accent)" }));
+      defs.appendChild(mk); p.root.appendChild(defs);
+      var alpha = map.data.length > 250 ? 0.35 : map.data.length > 100 ? 0.5 : 0.7;
+      map.data.forEach(function (a) {
+        var line = svg("line", { x1: a[0], y1: a[1], x2: a[2], y2: a[3], stroke: "var(--accent)", "stroke-opacity": alpha,
+          "stroke-width": 0.45, "marker-end": "url(#head)", "stroke-linecap": "round" });
+        var hit = svg("line", { x1: a[0], y1: a[1], x2: a[2], y2: a[3], stroke: "transparent", "stroke-width": 2.4 });
+        bindTip(hit, function (evt) {
+          var gained = Math.hypot(120 - a[0], 40 - a[1]) - Math.hypot(120 - a[2], 40 - a[3]);
+          showTip(evt, map.label.replace(/s$/, ""), [Math.round(gained) + " m closer to goal"]);
+        });
+        hit.addEventListener("pointerenter", function () { line.setAttribute("stroke-opacity", 1); line.setAttribute("stroke-width", 0.9); });
+        hit.addEventListener("pointerleave", function () { line.setAttribute("stroke-opacity", alpha); line.setAttribute("stroke-width", 0.45); });
+        marks.appendChild(line); marks.appendChild(hit);
+      });
+      p.root.appendChild(marks);
+      caption.textContent = map.data.length ? map.caption + " " + map.data.length + " in all." : "None this season.";
+    }
+    pitchEl.appendChild(p.root);
+  }
+
+  maps.forEach(function (m, i) {
+    var b = el("button", { role: "tab", "aria-selected": i === 0 ? "true" : "false", type: "button" }, m.label);
+    b.addEventListener("click", function () {
+      Array.prototype.forEach.call(tabs.children, function (c) { c.setAttribute("aria-selected", "false"); });
+      b.setAttribute("aria-selected", "true");
+      hideTip(); draw(m);
+    });
+    tabs.appendChild(b);
+  });
+  draw(maps[0]);
+
+  // ------------------------------------------------------------ similar players
+  var simSub = document.getElementById("sim-sub"), simBody = document.getElementById("similar");
+  simSub.textContent = "Same role, same comparison group, matched on every per-90 rate above. 1.00 would be identical.";
+  if (!P.similar.length) {
+    var tr = el("tr"); tr.appendChild(el("td", { colspan: 3 }, "Not enough players in this role to compare."));
+    simBody.appendChild(tr);
+  }
+  P.similar.forEach(function (s) {
+    var tr = el("tr");
+    var td = el("td"); td.appendChild(el("div", null, s.name)); td.appendChild(el("div", { "class": "t" }, s.team + " · " + s.position));
+    tr.appendChild(td);
+    tr.appendChild(el("td", { "class": "num" }, s.minutes.toLocaleString()));
+    tr.appendChild(el("td", { "class": "num" }, s.similarity.toFixed(2)));
+    simBody.appendChild(tr);
+  });
+
+  // ------------------------------------------------------------ method
+  document.getElementById("method").textContent =
+    "Every match of " + D.competition + " " + D.season + " (" + D.matches + " matches) was processed from StatsBomb event data. " +
+    "Penalty shootouts are excluded, extra time is included. A player's role is the position they played most often. " +
+    "Percentiles rank each per-90 rate against the comparison group; for the two lower-is-better rates the scale is flipped so a high percentile is always good. " +
+    "A dash means too few attempts to rate fairly. Similarity is the cosine of standardised per-90 profiles, so it reflects style as well as volume.";
+  var defs = document.getElementById("defs");
+  P.metrics.forEach(function (m) { defs.appendChild(el("dt", null, m.label)); defs.appendChild(el("dd", null, m.definition)); });
+  document.getElementById("generated").textContent = "Generated by match-report · " + D.generated;
+})();
+</script>
+</body>
+</html>

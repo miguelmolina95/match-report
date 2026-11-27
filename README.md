@@ -1,6 +1,11 @@
 # match-report
 
-One-page football match reports from [StatsBomb Open Data](https://github.com/statsbomb/open-data): both passing networks, both shot maps, an xG race chart and a stats comparison. Ask an AI assistant for "the 2022 World Cup final" and get this:
+Football match reports and player scouting reports from [StatsBomb Open Data](https://github.com/statsbomb/open-data).
+
+- **Match reports:** both passing networks, both shot maps, an xG race chart and a stats comparison, as one image.
+- **Scouting reports:** a player's season as a self-contained web page: percentiles against players in the same role, pitch maps and the most similar players.
+
+Ask an AI assistant for "the 2022 World Cup final" and get this:
 
 ![Argentina v France, 2022 World Cup final](skills/match-report/example.png)
 
@@ -46,8 +51,12 @@ If the client cannot find the command, use its absolute path (`which match-repor
 | `match_summary` | Score, scorers and minutes, xG, shots, passing for one match |
 | `match_shots` | Every shot with player, minute, xG, outcome and location |
 | `match_report` | The report image, plus the summary and a full-resolution PNG path |
+| `list_scouting_seasons` | The complete league seasons scouting works on |
+| `find_players` | Search by name; returns the ids a scouting report needs |
+| `player_profile` | Per-90 rates, percentiles and similar players, as numbers |
+| `scouting_report` | The scouting page, written to disk, plus the numbers in it |
 
-All tools are read-only. The server writes only to its cache, `~/.cache/match-report` (override with `MATCH_REPORT_CACHE`).
+All tools are read-only against public data. The server writes only to its cache, `~/.cache/match-report` (override with `MATCH_REPORT_CACHE`), which also holds the generated pages.
 
 ## Claude Code skill
 
@@ -67,11 +76,48 @@ python3 skills/match-report/scripts/find_match.py argentina france 2022
 python3 skills/match-report/scripts/match_report.py 3869685 --home-color "#6CACE4" --away-color "#1D2A5B"
 ```
 
+## Scouting reports
+
+A percentile only means something against a fair comparison group, so scouting works on complete league seasons. StatsBomb Open Data has five:
+
+| League | Season |
+|---|---|
+| La Liga | 2015/16 |
+| Premier League | 2015/16 |
+| Serie A | 2015/16 |
+| Ligue 1 | 2015/16 |
+| Liga F | 2023/24 |
+
+The first report from a season downloads and processes every match in it, about 90 MB and a few seconds to a minute depending on your connection, then caches a small summary. The first player search also downloads squad lists for all five seasons, which takes about a minute once.
+
+The page is a single HTML file with no external requests, so it opens offline and can be attached or published as it is. It works in light and dark mode and at phone width.
+
+From a terminal, without an AI client:
+
+```bash
+scouting-report kante
+```
+
+```bash
+scouting-report "aitana bonmati" --out bonmati.html
+```
+
+How the profile is built:
+
+- **Role** is the position a player played most often, grouped into centre-backs, full-backs and wing-backs, central and defensive midfielders, wingers and attacking midfielders, and strikers. The page leads with the categories that matter for that role.
+- **Percentiles** compare a player with everyone in the same role and league-season who played 900+ minutes. Players under 900 minutes still get a report, with a warning.
+- **Defending rates** (pressures, counterpressures, tackles won, interceptions, recoveries) are adjusted to 50% possession, so a player on a dominant side isn't marked down for having less defending to do.
+- **Progressive** passes and carries move the ball at least 25% and 10 m closer to goal; passes exclude set pieces.
+- **Similar players** are the nearest in the same comparison group by cosine similarity of standardised per-90 rates, so they reflect style as well as volume.
+- **Goalkeepers** are not covered yet; they need their own metrics.
+
 ## Try it
 
 - "Show me the match report for the 2022 World Cup final."
 - "What women's competitions have data?"
 - "Who had the better chances when Leverkusen beat Bayern 3-0 in 2024?"
+- "Make a scouting report on Kanté's season at Leicester."
+- "Which Serie A midfielders in 2015/16 played most like Pjanić?"
 
 ## What it covers, and what it doesn't
 
@@ -89,7 +135,8 @@ StatsBomb Open Data is a curated free sample: about 80 competition-seasons and 4
 
 - Players with the same average position overlap in the passing network.
 - Name labels use the last word of a name, so some multi-word surnames are shortened.
-- The skill's scripts and the server package carry separate copies of the data and rendering code.
+- The skill's scripts and the server package carry separate copies of the data and rendering code, and the skill does not do scouting reports yet.
+- Scouting seasons are historical apart from Liga F 2023/24; current players need data that is not open.
 
 ## Attribution
 

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "match-report-mcp"
-version = "0.1.0"
+version = "0.2.0"
 description = "MCP server for football match reports (passing networks, shot maps, xG race) from StatsBomb Open Data"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -15,10 +15,12 @@ dependencies = [
     "requests>=2.31",
     "matplotlib>=3.8",
     "mplsoccer>=1.2",
+    "anyio>=4",
 ]
 
 [project.scripts]
 match-report-mcp = "match_report_mcp.server:main"
+scouting-report = "match_report_mcp.scouting:cli"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/match_report_mcp"]
