@@ -412,16 +412,24 @@ def _season_roster(season: dict) -> dict:
 
 # ------------------------------------------------------------------ profiles
 
+SOURCE = {"name": "StatsBomb Open Data", "url": "https://github.com/statsbomb/open-data", "license": None}
+TOTAL_KEYS = ("np_goals", "np_xg", "pens", "pen_goals", "assists", "xa", "np_shots", "key_passes", "prog_passes", "prog_carries")
+
+
 def _value(totals: dict, minutes: float, num: str, den: str | None, min_den: float):
     if den is None:
         return totals.get(num, 0) * 90 / minutes if minutes else None
+    if den.startswith("raw:"):
+        # Already a rate in the source data; the named total says whether enough sits behind it.
+        v = totals.get(num)
+        return v if v is not None and totals.get(den[4:], 0) >= min_den else None
     d = totals.get(den, 0)
     return totals.get(num, 0) / d if d >= min_den else None
 
 
-def metric_values(player: dict) -> dict:
+def metric_values(player: dict, metrics=METRICS) -> dict:
     return {key: _value(player["totals"], player["minutes"], num, den, min_den)
-            for key, _, _, num, den, _, min_den, _ in METRICS}
+            for key, _, _, num, den, _, min_den, _ in metrics}
 
 
 def _percentile(value, pool: list[float], lower_is_better: bool) -> tuple[float, int]:
@@ -434,15 +442,42 @@ def _percentile(value, pool: list[float], lower_is_better: bool) -> tuple[float,
     return round(pct), better + 1
 
 
-def profile(player: dict, pool_players: list[dict], pool_label: str) -> dict:
-    """Per-90 values, percentiles against same-role peers, and the most similar players."""
+def _per90(v: float, minutes: float) -> str:
+    return f"{v * 90 / minutes:.2f} per 90" if minutes else ""
+
+
+def statsbomb_tiles(player: dict) -> list[list[str]]:
+    t, m = player["totals"], player["minutes"]
+
+    def g(k):
+        return t.get(k, 0) or 0
+
+    return [
+        ["Minutes", f"{m:,}", f"{player['apps']} apps, {player['starts']} starts"],
+        ["Non-penalty goals", str(int(g("np_goals"))),
+         f"+{int(g('pen_goals'))} of {int(g('pens'))} penalties" if g("pens") else "no penalties taken"],
+        ["Non-penalty xG", f"{g('np_xg'):.1f}", _per90(g("np_xg"), m)],
+        ["Assists", str(int(g("assists"))), f"{int(g('key_passes'))} key passes"],
+        ["Expected assists", f"{g('xa'):.1f}", _per90(g("xa"), m)],
+        ["Progressive actions", str(int(g("prog_passes") + g("prog_carries"))),
+         f"{int(g('prog_passes'))} passes, {int(g('prog_carries'))} carries"],
+    ]
+
+
+def profile(player: dict, pool_players: list[dict], pool_label: str, metrics=METRICS,
+            category_order=CATEGORY_ORDER, tiles=statsbomb_tiles, total_keys=TOTAL_KEYS) -> dict:
+    """Per-90 values, percentiles against same-role peers, and the most similar players.
+
+    Source-agnostic: each data source passes its own metric list, category order and
+    headline tiles, and its players in the same shape (id, name, group, minutes, totals).
+    """
     group = player["group"]
     peers = [p for p in pool_players if p["group"] == group and p["minutes"] >= MIN_MINUTES]
-    peer_values = {p["id"]: metric_values(p) for p in peers}
-    mine = metric_values(player)
+    peer_values = {p["id"]: metric_values(p, metrics) for p in peers}
+    mine = metric_values(player, metrics)
 
-    metrics = []
-    for key, label, category, _, den, lower, min_den, definition in METRICS:
+    rows = []
+    for key, label, category, _, den, lower, min_den, definition in metrics:
         v = mine[key]
         pool = [pv[key] for pv in peer_values.values() if pv[key] is not None]
         row = {"key": key, "label": label, "category": category, "definition": definition,
@@ -450,25 +485,25 @@ def profile(player: dict, pool_players: list[dict], pool_label: str) -> dict:
                "lower_is_better": lower, "percentile": None, "rank": None, "pool_size": len(pool)}
         if v is not None and pool:
             row["percentile"], row["rank"] = _percentile(v, pool, lower)
-        metrics.append(row)
+        rows.append(row)
 
     return {
-        "player": {k: player[k] for k in ("id", "name", "country", "team", "teams", "position", "minutes", "apps", "starts")},
+        "player": {k: player.get(k) for k in ("id", "name", "country", "team", "teams", "position", "minutes", "apps", "starts")},
         "role": GROUP_LABEL[group][0], "group": group,
         "comparison": {"description": f"{len(peers)} {GROUP_LABEL[group][1]} with {MIN_MINUTES}+ minutes in {pool_label}",
                        "players": len(peers), "min_minutes": MIN_MINUTES},
         "small_sample": player["minutes"] < MIN_MINUTES,
-        "totals": {k: player["totals"].get(k, 0) for k in ("np_goals", "np_xg", "pens", "pen_goals", "assists", "xa",
-                                                            "np_shots", "key_passes", "prog_passes", "prog_carries")},
-        "category_order": CATEGORY_ORDER.get(group, CATEGORY_ORDER["CM"]),
-        "metrics": metrics,
-        "similar": similar_players(player, peers, peer_values, mine),
+        "totals": {k: player["totals"].get(k, 0) for k in total_keys},
+        "tiles": tiles(player),
+        "category_order": category_order.get(group, category_order["CM"]),
+        "metrics": rows,
+        "similar": similar_players(player, peers, peer_values, mine, metrics),
     }
 
 
-def similar_players(player: dict, peers: list[dict], peer_values: dict, mine: dict, n: int = 5) -> list[dict]:
+def similar_players(player: dict, peers: list[dict], peer_values: dict, mine: dict, metrics=METRICS, n: int = 5) -> list[dict]:
     """Nearest same-role players by cosine similarity of standardised per-90 profiles."""
-    keys = [m[0] for m in METRICS if m[4] is None]  # rate stats only: ratios are missing too often
+    keys = [m[0] for m in metrics if m[4] is None]  # rate stats only: ratios are missing too often
     if len(peers) < 3:
         return []
     stats = {}
@@ -495,26 +530,46 @@ def similar_players(player: dict, peers: list[dict], peer_values: dict, mine: di
 
 # ------------------------------------------------------------------ page
 
-def render_page(season: dict, player: dict, prof: dict) -> str:
-    """A self-contained HTML scouting report: no external scripts, fonts or images."""
+def render_page(competition: str, season_name: str, prof: dict, source: dict, method: str,
+                maps: dict | None = None, breakdown: dict | None = None) -> str:
+    """A self-contained HTML scouting report: no external scripts, fonts or images.
+
+    `maps` (pitch locations) and `breakdown` (a signed value per action type) are
+    optional, because not every source has them.
+    """
     from datetime import date
     from importlib.resources import files
 
     for m in prof["metrics"]:
         m["unit"] = "%" if m["key"].endswith("_pct") else None
-    payload = {
-        "competition": season["competition"], "season": season["season"], "matches": season["matches"],
-        "generated": date.today().isoformat(), "grid": [GRID_X, GRID_Y], "profile": prof,
-        "touch": player["touch"], "defence": player["defence"], "shots": player["shots"],
-        "prog_passes": player["prog_passes"], "prog_carries": player["prog_carries"],
-    }
+    payload = {"competition": competition, "season": season_name, "generated": date.today().isoformat(),
+               "profile": prof, "source": source, "method": method, "maps": maps, "breakdown": breakdown}
     # "</" would let a player name close the <script> block early.
     blob = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     template = files(__package__).joinpath("scouting_page.html").read_text(encoding="utf-8")
     return template.replace("/*__DATA__*/", blob)
 
 
-# ------------------------------------------------------------------ entry points
+def statsbomb_page(season: dict, player: dict, prof: dict) -> str:
+    method = (
+        f"Every match of {season['competition']} {season['season']} ({season['matches']} matches) was processed from "
+        "StatsBomb event data. Penalty shootouts are excluded, extra time is included. A player's role is the position "
+        "they played most often. Percentiles rank each per-90 rate against the comparison group; for the two "
+        "lower-is-better rates the scale is flipped so a high percentile is always good. A dash means too few attempts "
+        "to rate fairly. Similarity is the cosine of standardised per-90 profiles, so it reflects style as well as volume."
+    )
+    maps = {"grid": [GRID_X, GRID_Y], "touch": player["touch"], "defence": player["defence"], "shots": player["shots"],
+            "prog_passes": player["prog_passes"], "prog_carries": player["prog_carries"]}
+    return render_page(season["competition"], season["season"], prof, SOURCE, method, maps=maps)
+
+
+def page_path(competition: str, season_name: str, name: str):
+    import re
+    slug = re.sub(r"[^a-z0-9]+", "-", data.fold(f"{name} {competition} {season_name}")).strip("-")
+    return data.CACHE / "reports" / f"scouting-{slug}.html"
+
+
+# ------------------------------------------------------------------ entry point
 
 def load_player(player_id: int, comp_id: int, season_id: int, progress=None) -> tuple[dict, dict, dict]:
     """(season, player, profile) for one player, building the season if needed."""
@@ -522,48 +577,9 @@ def load_player(player_id: int, comp_id: int, season_id: int, progress=None) -> 
     player = next((p for p in season["players"] if p["id"] == player_id), None)
     if player is None:
         raise LookupError(f"Player {player_id} did not play in {season['competition']} {season['season']}. "
-                          "Use find_players to get the right player_id and season.")
+                          "Use find_players to get the right report_key.")
     if player["group"] == "GK":
         raise LookupError(f"{player['name']} is a goalkeeper. Goalkeeper scouting needs its own metrics "
                           "(shot-stopping, claiming, distribution) and is not covered yet.")
     prof = profile(player, season["players"], f"{season['competition']} {season['season']}")
     return season, player, prof
-
-
-def page_path(season: dict, player: dict):
-    import re
-    slug = re.sub(r"[^a-z0-9]+", "-", data.fold(f"{player['name']} {season['competition']} {season['season']}")).strip("-")
-    return data.CACHE / "reports" / f"scouting-{slug}.html"
-
-
-def cli() -> None:
-    """Command-line entry point: `scouting-report "kante"`."""
-    import argparse
-    import sys
-    from pathlib import Path
-
-    ap = argparse.ArgumentParser(description="Build a scouting report page for a player in a complete StatsBomb season.")
-    ap.add_argument("player", help="player name, or part of it")
-    ap.add_argument("--competition", default="", help="narrow to a league or season, e.g. 'premier league' or '2015'")
-    ap.add_argument("--out", type=Path, help="where to write the HTML (default: current folder)")
-    args = ap.parse_args()
-
-    def show(i, n):
-        print(f"\r  {i}/{n}", end="" if i < n else "\n", file=sys.stderr, flush=True)
-
-    print("Searching squads...", file=sys.stderr)
-    hits = search_players(args.player, args.competition, progress=show)
-    if not hits:
-        sys.exit("No player found. Scouting covers: " + ", ".join(f"{s['competition']} {s['season']}" for s in full_seasons()))
-    if len(hits) > 1:
-        print("Several players match; narrow it down with more of the name or --competition:", file=sys.stderr)
-        for h in hits[:15]:
-            print(f"  {h['name']:<28} {', '.join(h['teams']):<34} {h['competition']} {h['season']}", file=sys.stderr)
-        sys.exit(2)
-    h = hits[0]
-    if not _season_path(h["competition_id"], h["season_id"]).exists():
-        print(f"Processing every match of {h['competition']} {h['season']} (first time only)...", file=sys.stderr)
-    season, player, prof = load_player(h["player_id"], h["competition_id"], h["season_id"], progress=show)
-    out = args.out or Path.cwd() / page_path(season, player).name
-    out.write_text(render_page(season, player, prof), encoding="utf-8")
-    print(out.resolve())

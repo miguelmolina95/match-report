@@ -1,9 +1,9 @@
 # match-report
 
-Football match reports and player scouting reports from [StatsBomb Open Data](https://github.com/statsbomb/open-data).
+Football match reports and player scouting reports from free data: [StatsBomb Open Data](https://github.com/statsbomb/open-data) and, for MLS and NWSL players, [American Soccer Analysis](https://www.americansocceranalysis.com).
 
 - **Match reports:** both passing networks, both shot maps, an xG race chart and a stats comparison, as one image.
-- **Scouting reports:** a player's season as a self-contained web page: percentiles against players in the same role, pitch maps and the most similar players.
+- **Scouting reports:** a player's season as a self-contained web page: percentiles against players in the same role, pitch maps or a value-by-action breakdown, and the most similar players.
 
 Ask an AI assistant for "the 2022 World Cup final" and get this:
 
@@ -51,8 +51,8 @@ If the client cannot find the command, use its absolute path (`which match-repor
 | `match_summary` | Score, scorers and minutes, xG, shots, passing for one match |
 | `match_shots` | Every shot with player, minute, xG, outcome and location |
 | `match_report` | The report image, plus the summary and a full-resolution PNG path |
-| `list_scouting_seasons` | The complete league seasons scouting works on |
-| `find_players` | Search by name; returns the ids a scouting report needs |
+| `list_scouting_seasons` | The league seasons scouting works on, by source |
+| `find_players` | Search by name across both sources; returns a `report_key` per season |
 | `player_profile` | Per-90 rates, percentiles and similar players, as numbers |
 | `scouting_report` | The scouting page, written to disk, plus the numbers in it |
 
@@ -78,17 +78,16 @@ python3 skills/match-report/scripts/match_report.py 3869685 --home-color "#6CACE
 
 ## Scouting reports
 
-A percentile only means something against a fair comparison group, so scouting works on complete league seasons. StatsBomb Open Data has five:
+A percentile only means something against a fair comparison group, so scouting works on complete league seasons, from two sources:
 
-| League | Season |
-|---|---|
-| La Liga | 2015/16 |
-| Premier League | 2015/16 |
-| Serie A | 2015/16 |
-| Ligue 1 | 2015/16 |
-| Liga F | 2023/24 |
+| Source | Leagues and seasons | What the page shows |
+|---|---|---|
+| StatsBomb Open Data | 2015/16 La Liga, Premier League, Serie A, Ligue 1; 2023/24 Liga F | Percentiles, pitch maps (touches, defensive actions, shots, progressive passes and carries), similar players |
+| American Soccer Analysis | Every MLS season since 2013 and NWSL season since 2016, including the current one | Percentiles, goals added by action, similar players |
 
-The first report from a season downloads and processes every match in it, about 90 MB and a few seconds to a minute depending on your connection, then caches a small summary. The first player search also downloads squad lists for all five seasons, which takes about a minute once.
+The two are never mixed: each page compares a player only with others from the same source, league and season, because the providers' xG and passing models differ. The page names its source.
+
+The first StatsBomb report from a season downloads and processes every match in it, about 90 MB and a few seconds to a minute depending on your connection, then caches a small summary. The first player search also downloads StatsBomb squad lists for all five seasons, which takes about a minute once. American Soccer Analysis data is season totals, so a report needs only a handful of small requests; the current season is refreshed daily.
 
 The page is a single HTML file with no external requests, so it opens offline and can be attached or published as it is. It works in light and dark mode and at phone width.
 
@@ -102,11 +101,16 @@ scouting-report kante
 scouting-report "aitana bonmati" --out bonmati.html
 ```
 
+```bash
+scouting-report segovia --competition "mls 2025"
+```
+
 How the profile is built:
 
-- **Role** is the position a player played most often, grouped into centre-backs, full-backs and wing-backs, central and defensive midfielders, wingers and attacking midfielders, and strikers. The page leads with the categories that matter for that role.
+- **Role** is the position a player played most often (for American Soccer Analysis, its own most-common position for the season), grouped into centre-backs, full-backs and wing-backs, central and defensive midfielders, wingers and attacking midfielders, and strikers. The page leads with the categories that matter for that role.
 - **Percentiles** compare a player with everyone in the same role and league-season who played 900+ minutes. Players under 900 minutes still get a report, with a warning.
-- **Defending rates** (pressures, counterpressures, tackles won, interceptions, recoveries) are adjusted to 50% possession, so a player on a dominant side isn't marked down for having less defending to do.
+- **American Soccer Analysis numbers** cover the regular season only, so every player is measured over the same schedule. Penalties are removed from goals, shots and xG. Goals added (g+) is ASA's model of how much each action changed the chance of scoring and conceding; the page shows it per action against an average player in the same position.
+- **Defending rates** in StatsBomb reports (pressures, counterpressures, tackles won, interceptions, recoveries) are adjusted to 50% possession, so a player on a dominant side isn't marked down for having less defending to do.
 - **Progressive** passes and carries move the ball at least 25% and 10 m closer to goal; passes exclude set pieces.
 - **Similar players** are the nearest in the same comparison group by cosine similarity of standardised per-90 rates, so they reflect style as well as volume.
 - **Goalkeepers** are not covered yet; they need their own metrics.
@@ -118,6 +122,7 @@ How the profile is built:
 - "Who had the better chances when Leverkusen beat Bayern 3-0 in 2024?"
 - "Make a scouting report on Kanté's season at Leicester."
 - "Which Serie A midfielders in 2015/16 played most like Pjanić?"
+- "How did Telasco Segovia's 2026 season at Inter Miami compare with other MLS midfielders?"
 
 ## What it covers, and what it doesn't
 
@@ -136,8 +141,9 @@ StatsBomb Open Data is a curated free sample: about 80 competition-seasons and 4
 - Players with the same average position overlap in the passing network.
 - Name labels use the last word of a name, so some multi-word surnames are shortened.
 - The skill's scripts and the server package carry separate copies of the data and rendering code, and the skill does not do scouting reports yet.
-- Scouting seasons are historical apart from Liga F 2023/24; current players need data that is not open.
+- Outside MLS and NWSL, scouting seasons are historical apart from Liga F 2023/24; current players in other leagues need data that is not open.
+- American Soccer Analysis has no pitch locations, so its pages have no pitch maps.
 
 ## Attribution
 
-Data is provided by StatsBomb under their open-data licence, which asks that published work credits them and shows their logo. The report image carries a "Data: StatsBomb Open Data" footer. This project is not affiliated with StatsBomb.
+Match reports and StatsBomb scouting pages use data provided by StatsBomb under their open-data licence, which asks that published work credits them and shows their logo. MLS and NWSL scouting pages use data from American Soccer Analysis, licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/): credit them, and share anything built from that data under the same licence. Every image and page carries a footer naming its source. This project is not affiliated with StatsBomb or American Soccer Analysis.

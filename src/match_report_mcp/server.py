@@ -1,7 +1,9 @@
-"""MCP server: football match reports from StatsBomb Open Data.
+"""MCP server: football match and scouting reports from free data.
 
-Runs locally over stdio. All tools are read-only against public data; the only
-thing written to disk is a cache of downloaded JSON and the rendered PNGs.
+Match reports and most scouting come from StatsBomb Open Data; MLS and NWSL scouting
+comes from American Soccer Analysis. Runs locally over stdio. All tools are read-only
+against public data; the only thing written to disk is a cache of downloaded JSON and
+the rendered reports.
 """
 from __future__ import annotations
 
@@ -22,7 +24,7 @@ except ImportError:  # mcp 1.x, where the same class was called FastMCP
     from mcp.server.fastmcp import Context, Image
     from mcp.server.fastmcp.exceptions import ToolError
 
-from . import data, report, scouting
+from . import data, players, report, scouting
 
 INSTRUCTIONS = """\
 Football (soccer) match analysis from StatsBomb Open Data: a free, curated sample of
@@ -33,15 +35,16 @@ substituting another one.
 
 Typical flow: find_matches -> match_report (image) or match_summary (numbers only).
 
-Player scouting works only for complete league seasons (list_scouting_seasons): 2015/16
-La Liga, Premier League, Serie A and Ligue 1, and 2023/24 Liga F. Flow: find_players ->
-scouting_report (an HTML page) or player_profile (numbers only). The first use of a
-season downloads and processes every match in it, which takes a minute or two.
-Percentiles compare a player with others in the same role in the same league-season;
-treat them as relative to that group, not as absolute quality.
-Quote figures from the tool output, not from memory. xG measures shot quality, not a
-deserved score; check np_xg before calling a side dominant, since each penalty is worth
-about 0.78 xG. Published graphics must credit StatsBomb.
+Player scouting (list_scouting_seasons) has two sources, never mixed:
+- StatsBomb Open Data, complete seasons only: 2015/16 La Liga, Premier League, Serie A
+  and Ligue 1, and 2023/24 Liga F. Full event data, so pages include pitch maps. The
+  first use of a season processes every match in it (a few seconds to a minute).
+- American Soccer Analysis: every MLS season since 2013 and NWSL since 2016, including
+  the current one. Season totals with ASA's own xG and goals added (g+); no pitch maps.
+Flow: find_players -> scouting_report (an HTML page) or player_profile (numbers only),
+passing the report_key from the search. Percentiles compare a player with others in the
+same role, league-season and source; never compare percentiles across sources, since
+the providers' models differ. If a player isn't in either source, say so plainly.
 """
 
 server = MCPServer("match-report", instructions=INSTRUCTIONS)
@@ -183,75 +186,72 @@ async def _in_thread(ctx, fn, *args):
     except LookupError as exc:
         raise ToolError(str(exc)) from exc
     except requests.RequestException as exc:
-        raise ToolError(f"Could not download data from StatsBomb Open Data on GitHub: {exc}") from exc
+        raise ToolError(f"Could not download the data: {exc}") from exc
 
 
 @server.tool()
 def list_scouting_seasons() -> dict:
-    """The complete league seasons that player scouting reports can be built from.
+    """The league seasons that player scouting reports can be built from, by source.
 
-    `prepared` is true once a season has been processed, after which reports from it
-    are instant.
+    For StatsBomb, `prepared` is true once a season has been processed, after which
+    reports from it are instant.
     """
     try:
-        return {"seasons": scouting.full_seasons(), "min_minutes_for_comparison": scouting.MIN_MINUTES}
+        return players.seasons()
     except requests.RequestException as exc:
-        raise ToolError(f"Could not download the StatsBomb match index from GitHub: {exc}") from exc
+        raise ToolError(f"Could not download the season list: {exc}") from exc
 
 
 @server.tool()
 async def find_players(
-    query: Annotated[str, Field(description="Player name or part of it, e.g. 'kante' or 'aitana bonmati'")],
+    query: Annotated[str, Field(description="Player name or part of it, e.g. 'kante', 'segovia' or 'aitana bonmati'")],
     ctx: Context,
-    competition: Annotated[str, Field(description="Optional filter on league or season, e.g. 'premier league', '2015', 'liga f'")] = "",
+    competition: Annotated[str, Field(description="Optional filter on league or season, e.g. 'mls 2025', 'premier league', 'nwsl', 'liga f'")] = "",
 ) -> dict:
-    """Find a player in the seasons that support scouting, with the ids a report needs.
+    """Find a player in every season that supports scouting, newest first.
 
-    Matching ignores case and accents and checks both the short and full name. A player
-    who changed league mid-season appears once per league. The first search downloads
-    squad lists for every scouting season (about a minute); later searches are instant.
+    Each hit has a `report_key` for scouting_report and player_profile, plus team,
+    season and source. A player appears once per season (and once per league if they
+    moved mid-season). Matching ignores case and accents. The first search downloads
+    squad lists for the StatsBomb seasons (about a minute); later searches are quick.
     """
-    hits = await _in_thread(ctx, scouting.search_players, query, competition)
+    hits = await _in_thread(ctx, players.search, query, competition)
     return {"total_found": len(hits), "players": hits[:25]}
 
 
 @server.tool()
 async def player_profile(
-    player_id: Annotated[int, Field(description="player_id from find_players")],
-    competition_id: Annotated[int, Field(description="competition_id from find_players")],
-    season_id: Annotated[int, Field(description="season_id from find_players")],
+    report_key: Annotated[str, Field(description="report_key from find_players, e.g. 'asa:mls:2025:gpMOogB1Mz'")],
     ctx: Context,
 ) -> dict:
     """A player's season in numbers: per-90 rates, percentiles against same-role peers,
     and the five most similar players. Use for questions; use scouting_report for a page.
 
-    Percentile 50 is the middle of the comparison group; `rank` is 1 for the best.
-    Defending rates are adjusted to 50% possession. A null percentile means too few
-    attempts to rate. `small_sample` is true under 900 minutes.
+    Percentile 50 is the middle of the comparison group; `rank` is 1 for the best. A
+    null percentile means too few attempts to rate. `small_sample` is true under 900
+    minutes; `in_progress` is true for a season still being played.
     """
-    _, _, prof = await _in_thread(ctx, scouting.load_player, player_id, competition_id, season_id)
+    prof, _, _ = await _in_thread(ctx, players.load, report_key)
     return prof
 
 
 @server.tool()
 async def scouting_report(
-    player_id: Annotated[int, Field(description="player_id from find_players")],
-    competition_id: Annotated[int, Field(description="competition_id from find_players")],
-    season_id: Annotated[int, Field(description="season_id from find_players")],
+    report_key: Annotated[str, Field(description="report_key from find_players, e.g. 'sb:2:27:3961'")],
     ctx: Context,
 ) -> dict:
     """Build a one-page HTML scouting report and return its path with the numbers in it.
 
     The page shows season totals, a percentile profile ordered by what matters for the
-    player's role, pitch maps (touches, defensive actions, shots, progressive passes and
-    carries) and the most similar players. It is a single self-contained file with no
-    external requests, so it can be opened locally, attached or published as-is.
+    player's role, and the most similar players. StatsBomb pages add pitch maps (touches,
+    defensive actions, shots, progressive passes and carries); American Soccer Analysis
+    pages add a goals-added breakdown by action instead. It is one self-contained file
+    with no external requests, so it can be opened locally, attached or published as-is.
     Goalkeepers are not supported yet.
     """
-    season, player, prof = await _in_thread(ctx, scouting.load_player, player_id, competition_id, season_id)
-    path = scouting.page_path(season, player)
+    prof, html, path = await _in_thread(ctx, players.load, report_key)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(scouting.render_page(season, player, prof), encoding="utf-8")
+    path.write_text(html, encoding="utf-8")
     return {"page": str(path), "url": path.as_uri(), "profile": prof}
 
 
