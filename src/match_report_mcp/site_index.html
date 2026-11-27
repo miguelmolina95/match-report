@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Football Scouting Reports</title>
+<meta name="description" content="Season scouting reports for footballers, built from free data: percentiles against players in the same role, pitch maps and similar players.">
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f7; --surface: #fcfcfb; --ink: #0b0b0b; --ink-2: #52514e; --muted: #898781;
+  --grid: #e1e0d9; --ring: rgba(11, 11, 11, 0.10); --accent: #2a78d6; --accent-wash: rgba(42, 120, 214, 0.10);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+    --grid: #2c2c2a; --ring: rgba(255, 255, 255, 0.10); --accent: #3987e5; --accent-wash: rgba(57, 135, 229, 0.16);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+  --grid: #2c2c2a; --ring: rgba(255, 255, 255, 0.10); --accent: #3987e5; --accent-wash: rgba(57, 135, 229, 0.16);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body { background: var(--page); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+main { max-width: 1040px; margin: 0 auto; padding: 40px 24px 48px; }
+h1 { font-size: 36px; line-height: 1.1; letter-spacing: -0.02em; margin: 0; }
+.lede { color: var(--ink-2); max-width: 68ch; margin: 12px 0 0; }
+.controls { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 28px; }
+input, select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--ring); border-radius: 8px; padding: 9px 12px; width: 100%; min-width: 0; }
+input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.count { color: var(--muted); font-size: 13px; margin: 14px 0 6px; min-height: 20px; }
+.card { background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; overflow: hidden; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { text-align: left; color: var(--muted); font-weight: 500; font-size: 12.5px; padding: 10px 16px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+td { padding: 10px 16px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+tbody tr { cursor: pointer; }
+tbody tr:hover, tbody tr:focus-within { background: var(--accent-wash); }
+td a { color: var(--ink); text-decoration: none; font-weight: 600; }
+td a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+.sub { color: var(--muted); font-size: 12.5px; }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.live { display: inline-block; font-size: 11px; color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 0 6px; margin-left: 6px; vertical-align: 1px; }
+.more { display: block; margin: 14px auto 0; font: inherit; font-size: 14px; color: var(--ink); background: var(--surface); border: 1px solid var(--ring); border-radius: 999px; padding: 6px 16px; cursor: pointer; }
+.more:hover { background: var(--accent-wash); }
+.empty { padding: 28px 16px; color: var(--ink-2); text-align: center; }
+section.about { margin-top: 40px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; color: var(--ink-2); font-size: 14px; }
+section.about h2 { font-size: 15px; color: var(--ink); margin: 0 0 6px; }
+section.about p { margin: 0 0 8px; }
+section.about a, footer a { color: inherit; }
+footer { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--grid); color: var(--muted); font-size: 13px; display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; align-items: center; }
+footer img { height: 22px; width: auto; background: #fff; border-radius: 4px; padding: 3px 6px; vertical-align: middle; margin-right: 8px; }
+@media (max-width: 760px) {
+  .controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .controls input { grid-column: 1 / -1; }
+  section.about { grid-template-columns: minmax(0, 1fr); }
+  .hide-sm { display: none; }
+}
+@media (max-width: 520px) {
+  main { padding: 24px 16px 36px; }
+  h1 { font-size: 28px; }
+  th, td { padding: 9px 10px; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Football scouting reports</h1>
+    <p class="lede">Season profiles for <span id="total">thousands of</span> outfield players: percentiles against everyone in the same role and league-season, and the players with the most similar style. Built from free data, refreshed daily.</p>
+  </header>
+
+  <div class="controls" role="search">
+    <input id="q" type="search" placeholder="Search a player or team" aria-label="Search a player or team" autocomplete="off">
+    <select id="league" aria-label="League"><option value="">All leagues</option></select>
+    <select id="season" aria-label="Season"><option value="">All seasons</option></select>
+    <select id="role" aria-label="Role">
+      <option value="">All roles</option>
+      <option value="ST">Strikers</option>
+      <option value="AM">Wingers and attacking midfielders</option>
+      <option value="CM">Central and defensive midfielders</option>
+      <option value="FB">Full-backs and wing-backs</option>
+      <option value="CB">Centre-backs</option>
+    </select>
+  </div>
+  <p class="count" id="count" aria-live="polite">Loading players…</p>
+  <div class="card">
+    <table>
+      <thead><tr><th>Player</th><th class="hide-sm">League</th><th class="num">Minutes</th><th class="num hide-sm">Goals</th><th class="num hide-sm">Assists</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div id="empty" class="empty" hidden>No players match. Try part of a surname, or clear a filter.</div>
+  </div>
+  <button class="more" id="more" type="button" hidden>Show more</button>
+
+  <section class="about" aria-label="About the data">
+    <div>
+      <h2>What's covered</h2>
+      <p>Every MLS season since 2013 and NWSL season since 2016, from <a href="https://www.americansocceranalysis.com">American Soccer Analysis</a>, including the current season.</p>
+      <p>The 2015/16 La Liga, Premier League, Serie A and Ligue 1, and 2023/24 Liga F, from <a href="https://github.com/statsbomb/open-data">StatsBomb Open Data</a>, with pitch maps.</p>
+      <p>Players need <span id="minmin">900</span> minutes in a season to get a page. Goalkeepers aren't covered yet.</p>
+    </div>
+    <div>
+      <h2>Fair comparisons</h2>
+      <p>Each report compares a player only with others in the same role, league, season and data source. The two providers use different models, so a percentile from one isn't comparable with a percentile from the other.</p>
+      <p>Pages built from American Soccer Analysis data are shared under <a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="license">CC BY-SA 4.0</a>. StatsBomb pages are non-commercial analysis of StatsBomb Open Data under its <a href="https://github.com/statsbomb/open-data/blob/master/LICENSE.pdf">user agreement</a>.</p>
+    </div>
+  </section>
+
+  <footer>
+    <span><img src="assets/statsbomb-logo.png" alt="StatsBomb logo" id="sb-logo">Data: StatsBomb Open Data and American Soccer Analysis</span>
+    <span id="built"></span>
+    <span>Not affiliated with StatsBomb or American Soccer Analysis · <a href="https://github.com/miguelmolina95/match-report">Source code</a></span>
+  </footer>
+</main>
+
+<script>
+(function () {
+  "use strict";
+  var PAGE = 50;
+  var all = [], shown = PAGE;
+  var q = document.getElementById("q"), league = document.getElementById("league"), season = document.getElementById("season"),
+      role = document.getElementById("role"), rows = document.getElementById("rows"), count = document.getElementById("count"),
+      more = document.getElementById("more"), empty = document.getElementById("empty");
+
+  document.getElementById("sb-logo").addEventListener("error", function () { this.remove(); });
+
+  function fold(s) { return String(s).normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase(); }
+  function el(tag, attrs, text) {
+    var n = document.createElement(tag);
+    if (attrs) for (var k in attrs) n.setAttribute(k, attrs[k]);
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function option(sel, value, label) { sel.appendChild(el("option", { value: value }, label)); }
+
+  function readState() {
+    var p = new URLSearchParams(location.search);
+    q.value = p.get("q") || ""; league.value = p.get("league") || ""; role.value = p.get("role") || "";
+    fillSeasons(); season.value = p.get("season") || "";
+  }
+  function writeState() {
+    var p = new URLSearchParams();
+    if (q.value.trim()) p.set("q", q.value.trim());
+    if (league.value) p.set("league", league.value);
+    if (season.value) p.set("season", season.value);
+    if (role.value) p.set("role", role.value);
+    var s = p.toString();
+    history.replaceState(null, "", s ? "?" + s : location.pathname);
+  }
+
+  function fillSeasons() {
+    var keep = season.value;
+    season.textContent = "";
+    option(season, "", "All seasons");
+    var seen = {};
+    all.forEach(function (r) { if (!league.value || r.c === league.value) seen[r.s] = 1; });
+    Object.keys(seen).sort().reverse().forEach(function (s) { option(season, s, s); });
+    if (seen[keep]) season.value = keep;
+  }
+
+  function filtered() {
+    var words = fold(q.value).split(/\s+/).filter(Boolean);
+    var out = all.filter(function (r) {
+      if (league.value && r.c !== league.value) return false;
+      if (season.value && r.s !== season.value) return false;
+      if (role.value && r.r !== role.value) return false;
+      return words.every(function (w) { return r._k.indexOf(w) !== -1; });
+    });
+    // Names that start with the first word rank above mid-name matches; then newest season, most minutes.
+    out.sort(function (a, b) {
+      if (words.length) {
+        var as = a._n.indexOf(words[0]) === 0 || a._n.indexOf(" " + words[0]) !== -1 ? 0 : 1;
+        var bs = b._n.indexOf(words[0]) === 0 || b._n.indexOf(" " + words[0]) !== -1 ? 0 : 1;
+        if (as !== bs) return as - bs;
+      }
+      return (b.s > a.s) - (b.s < a.s) || b.m - a.m;
+    });
+    return out;
+  }
+
+  function render() {
+    var list = filtered();
+    rows.textContent = "";
+    list.slice(0, shown).forEach(function (r) {
+      var tr = el("tr");
+      var td = el("td");
+      var a = el("a", { href: r.u }, r.n);
+      td.appendChild(a);
+      if (r.live) td.appendChild(el("span", { "class": "live", title: "Season in progress" }, "live"));
+      td.appendChild(el("div", { "class": "sub" }, r.t + " · " + r.pos));
+      tr.appendChild(td);
+      var lg = el("td", { "class": "hide-sm" });
+      lg.appendChild(el("div", null, r.c + " " + r.s));
+      lg.appendChild(el("div", { "class": "sub" }, r.src));
+      tr.appendChild(lg);
+      tr.appendChild(el("td", { "class": "num" }, r.m.toLocaleString()));
+      tr.appendChild(el("td", { "class": "num hide-sm" }, String(r.g)));
+      tr.appendChild(el("td", { "class": "num hide-sm" }, String(r.a)));
+      tr.addEventListener("click", function (e) { if (e.target.tagName !== "A") location.href = r.u; });
+      rows.appendChild(tr);
+    });
+    empty.hidden = list.length > 0;
+    more.hidden = list.length <= shown;
+    count.textContent = list.length === all.length
+      ? all.length.toLocaleString() + " player-seasons"
+      : list.length.toLocaleString() + " of " + all.length.toLocaleString() + " player-seasons";
+  }
+
+  function update() { shown = PAGE; writeState(); render(); }
+  q.addEventListener("input", update);
+  [season, role].forEach(function (s) { s.addEventListener("change", update); });
+  league.addEventListener("change", function () { fillSeasons(); update(); });
+  more.addEventListener("click", function () { shown += PAGE * 2; render(); });
+
+  fetch("index.json").then(function (r) {
+    if (!r.ok) throw new Error(r.status);
+    return r.json();
+  }).then(function (d) {
+    all = d.players.map(function (r) {
+      r._n = fold(r.n); r._k = fold(r.n + " " + r.t); return r;
+    });
+    var leagues = {};
+    all.forEach(function (r) { leagues[r.c] = 1; });
+    Object.keys(leagues).sort().forEach(function (c) { option(league, c, c); });
+    document.getElementById("total").textContent = all.length.toLocaleString();
+    document.getElementById("minmin").textContent = d.min_minutes;
+    document.getElementById("built").textContent = "Updated " + d.built;
+    readState();
+    render();
+  }).catch(function () {
+    count.textContent = "Couldn't load the player list. If you opened this file directly, serve the folder over HTTP instead.";
+  });
+})();
+</script>
+</body>
+</html>

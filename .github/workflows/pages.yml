@@ -1,0 +1,68 @@
+name: Publish scouting site
+
+# Rebuilds every scouting page and publishes the site to GitHub Pages. The daily run
+# picks up new matches in the current MLS and NWSL seasons; finished seasons come
+# from the cache, so most runs make only a handful of requests to the data sources.
+
+on:
+  schedule:
+    - cron: "23 7 * * *"  # daily, 07:23 UTC
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "pyproject.toml"
+      - ".github/workflows/pages.yml"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install
+        run: pip install .
+
+      # Processed StatsBomb seasons and downloaded season tables. The cache keeps file
+      # times, so the data layer still knows which entries are due for a refresh.
+      - name: Restore data cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/match-report
+          key: match-report-data-${{ github.run_id }}
+          restore-keys: match-report-data-
+
+      - name: Build site
+        run: match-report-site --out _site
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

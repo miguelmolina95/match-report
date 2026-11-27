@@ -531,7 +531,7 @@ def similar_players(player: dict, peers: list[dict], peer_values: dict, mine: di
 # ------------------------------------------------------------------ page
 
 def render_page(competition: str, season_name: str, prof: dict, source: dict, method: str,
-                maps: dict | None = None, breakdown: dict | None = None) -> str:
+                maps: dict | None = None, breakdown: dict | None = None, home: str | None = None) -> str:
     """A self-contained HTML scouting report: no external scripts, fonts or images.
 
     `maps` (pitch locations) and `breakdown` (a signed value per action type) are
@@ -543,14 +543,15 @@ def render_page(competition: str, season_name: str, prof: dict, source: dict, me
     for m in prof["metrics"]:
         m["unit"] = "%" if m["key"].endswith("_pct") else None
     payload = {"competition": competition, "season": season_name, "generated": date.today().isoformat(),
-               "profile": prof, "source": source, "method": method, "maps": maps, "breakdown": breakdown}
+               "profile": prof, "source": source, "method": method, "maps": maps, "breakdown": breakdown,
+               "home": home}
     # "</" would let a player name close the <script> block early.
     blob = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     template = files(__package__).joinpath("scouting_page.html").read_text(encoding="utf-8")
     return template.replace("/*__DATA__*/", blob)
 
 
-def statsbomb_page(season: dict, player: dict, prof: dict) -> str:
+def statsbomb_page(season: dict, player: dict, prof: dict, source: dict | None = None, home: str | None = None) -> str:
     method = (
         f"Every match of {season['competition']} {season['season']} ({season['matches']} matches) was processed from "
         "StatsBomb event data. Penalty shootouts are excluded, extra time is included. A player's role is the position "
@@ -560,7 +561,7 @@ def statsbomb_page(season: dict, player: dict, prof: dict) -> str:
     )
     maps = {"grid": [GRID_X, GRID_Y], "touch": player["touch"], "defence": player["defence"], "shots": player["shots"],
             "prog_passes": player["prog_passes"], "prog_carries": player["prog_carries"]}
-    return render_page(season["competition"], season["season"], prof, SOURCE, method, maps=maps)
+    return render_page(season["competition"], season["season"], prof, source or SOURCE, method, maps=maps, home=home)
 
 
 def page_path(competition: str, season_name: str, name: str):

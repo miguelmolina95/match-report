@@ -115,6 +115,27 @@ How the profile is built:
 - **Similar players** are the nearest in the same comparison group by cosine similarity of standardised per-90 rates, so they reflect style as well as volume.
 - **Goalkeepers** are not covered yet; they need their own metrics.
 
+## Website
+
+`match-report-site` builds every scouting page as a static website: one self-contained page per outfield player-season with 900+ minutes, plus a search page that runs in the browser. There is no server to run.
+
+```bash
+match-report-site --out _site
+```
+
+```bash
+python3 -m http.server --directory _site 8000
+```
+
+The search page loads its player list with `fetch`, so open it through a local server like the one above rather than straight from disk. Pass `--sources asa` or `--sources statsbomb` to build from one source only.
+
+The workflow in `.github/workflows/pages.yml` rebuilds the site daily and publishes it to GitHub Pages. To turn it on, set **Settings → Pages → Source** to **GitHub Actions** and run the workflow once. Finished seasons are cached between runs, so a daily build only refreshes the seasons still in progress.
+
+Publishing the site means publishing analysis built on other people's data, so keep the attribution in place:
+
+- **StatsBomb** pages must show the StatsBomb logo and be non-commercial, under their [user agreement](https://github.com/statsbomb/open-data/blob/master/LICENSE.pdf). The build downloads the logo from their repository and stops if it can't.
+- **American Soccer Analysis** pages are shared under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), the licence of the data they're built from.
+
 ## Try it
 
 - "Show me the match report for the 2022 World Cup final."

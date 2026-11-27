@@ -5,3 +5,4 @@ dist/
 build/
 .DS_Store
 match-report-*.png
+_site/

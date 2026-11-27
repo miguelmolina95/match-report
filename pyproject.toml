@@ -21,6 +21,7 @@ dependencies = [
 [project.scripts]
 match-report-mcp = "match_report_mcp.server:main"
 scouting-report = "match_report_mcp.players:cli"
+match-report-site = "match_report_mcp.site:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/match_report_mcp"]

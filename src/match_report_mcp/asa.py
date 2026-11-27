@@ -21,7 +21,8 @@ import requests
 from . import data, scouting
 
 API = "https://app.americansocceranalysis.com/api/v1"
-SOURCE = {"name": "American Soccer Analysis", "url": "https://www.americansocceranalysis.com", "license": "CC BY-SA 4.0"}
+SOURCE = {"name": "American Soccer Analysis", "url": "https://www.americansocceranalysis.com", "license": "CC BY-SA 4.0",
+          "license_url": "https://creativecommons.org/licenses/by-sa/4.0/"}
 LEAGUES = {"mls": ("MLS", 2013), "nwsl": ("NWSL", 2016)}
 REGULAR = {"stage_name": "Regular Season"}
 
@@ -232,14 +233,18 @@ def load_player(league: str, season: str, player_id: str) -> tuple[dict, dict, d
                           "Use find_players to get the right report_key.")
     if player["group"] == "GK":
         raise LookupError(f"{player['name']} is a goalkeeper. Goalkeeper scouting needs its own metrics and is not covered yet.")
-    label = f"the {s['competition']} {season} regular season" + (" so far" if s["in_progress"] else "")
-    prof = scouting.profile(player, s["players"], label, metrics=METRICS, category_order=CATEGORY_ORDER,
+    return s, player, profile_for(s, player)
+
+
+def profile_for(season: dict, player: dict) -> dict:
+    label = f"the {season['competition']} {season['season']} regular season" + (" so far" if season["in_progress"] else "")
+    prof = scouting.profile(player, season["players"], label, metrics=METRICS, category_order=CATEGORY_ORDER,
                             tiles=asa_tiles, total_keys=TOTAL_KEYS)
-    prof["in_progress"] = s["in_progress"]
-    return s, player, prof
+    prof["in_progress"] = season["in_progress"]
+    return prof
 
 
-def page(season: dict, player: dict, prof: dict) -> str:
+def page(season: dict, player: dict, prof: dict, home: str | None = None) -> str:
     t = player["totals"]
     breakdown = {
         "title": "Value added by action",
@@ -256,4 +261,4 @@ def page(season: dict, player: dict, prof: dict) -> str:
         "reflects style as well as volume. ASA's models differ from StatsBomb's, so don't compare these percentiles "
         "with a report built from StatsBomb data. The data is licensed CC BY-SA 4.0."
     )
-    return scouting.render_page(season["competition"], season["season"], prof, SOURCE, method, breakdown=breakdown)
+    return scouting.render_page(season["competition"], season["season"], prof, SOURCE, method, breakdown=breakdown, home=home)
