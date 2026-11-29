@@ -17,6 +17,7 @@
   --ring: rgba(11, 11, 11, 0.10);
   --accent: #2a78d6;
   --accent-wash: rgba(42, 120, 214, 0.10);
+  --accent-strong: #1c5cab;
   --negative: #e34948;
   --pitch-line: #c3c2b7;
   --warn-bg: #fdf3dc;
@@ -35,6 +36,7 @@
     --ring: rgba(255, 255, 255, 0.10);
     --accent: #3987e5;
     --accent-wash: rgba(57, 135, 229, 0.16);
+    --accent-strong: #6da7ec;
     --negative: #e66767;
     --pitch-line: #4a4a46;
     --warn-bg: #3a2f12;
@@ -53,6 +55,7 @@
   --ring: rgba(255, 255, 255, 0.10);
   --accent: #3987e5;
   --accent-wash: rgba(57, 135, 229, 0.16);
+  --accent-strong: #6da7ec;
   --negative: #e66767;
   --pitch-line: #4a4a46;
   --warn-bg: #3a2f12;
@@ -115,6 +118,16 @@ h1 { font-size: 40px; line-height: 1.1; font-weight: 700; letter-spacing: -0.02e
 .tabs button:hover { background: var(--accent-wash); }
 .tabs button[aria-selected="true"] { color: var(--ink); border-color: var(--accent); background: var(--accent-wash); font-weight: 600; }
 .pitch { margin-top: 14px; }
+.pizza { margin-top: 6px; }
+.pizza svg { display: block; width: 100%; height: auto; }
+.pizza .wedge { cursor: default; }
+.pizza .wedge:hover .fill, .pizza .wedge:focus .fill { fill: var(--accent-strong); }
+.pizza .wedge:focus { outline: none; }
+.compare-link { display: inline-block; margin-top: 12px; font-size: 14px; color: var(--accent); text-decoration: none; border: 1px solid var(--accent); border-radius: 999px; padding: 4px 14px; }
+.compare-link:hover { background: var(--accent-wash); }
+td a.pl { color: var(--ink); text-decoration: none; }
+td a.pl:hover { text-decoration: underline; }
+td a.vs { color: var(--accent); font-size: 12.5px; text-decoration: none; margin-left: 8px; }
 .pitch svg { display: block; width: 100%; height: auto; overflow: hidden; }
 .map-caption { color: var(--ink-2); font-size: 13px; margin-top: 10px; min-height: 20px; }
 .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; color: var(--ink-2); font-size: 12.5px; margin-top: 8px; }
@@ -181,6 +194,7 @@ footer { margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--grid);
     <h1 id="name"></h1>
     <p class="meta" id="meta"></p>
   </header>
+  <a class="compare-link" id="compare-link" hidden>Compare with another player</a>
   <section class="tiles" id="tiles" aria-label="Season totals"></section>
   <p class="note" id="note"></p>
   <div id="warn"></div>
@@ -189,8 +203,15 @@ footer { margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--grid);
     <section class="card" aria-labelledby="profile-h">
       <h2 id="profile-h">Percentile profile</h2>
       <p class="sub" id="profile-sub"></p>
-      <div id="cats"></div>
-      <div class="scale" aria-hidden="true"><span></span><span></span><span class="ticks"><span>0</span><span>50</span><span>100</span></span><span></span></div>
+      <div class="tabs" role="tablist" id="views"></div>
+      <div id="pizza-view">
+        <div class="pizza" id="pizza"></div>
+        <p class="map-caption" id="pizza-caption"></p>
+      </div>
+      <div id="bars-view" hidden>
+        <div id="cats"></div>
+        <div class="scale" aria-hidden="true"><span></span><span></span><span class="ticks"><span>0</span><span>50</span><span>100</span></span><span></span></div>
+      </div>
     </section>
 
     <div>
@@ -239,6 +260,8 @@ footer { margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--grid);
 (function () {
   "use strict";
   var D = JSON.parse(document.getElementById("report-data").textContent);
+  // On the website every report lives at p/<file>.html; the compare page addresses them that way.
+  var selfPath = "p/" + decodeURIComponent(location.pathname.split("/").pop());
   var P = D.profile, pl = P.player;
   var NS = "http://www.w3.org/2000/svg";
 
@@ -352,6 +375,99 @@ footer { margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--grid);
     });
     cats.appendChild(box);
   });
+
+  // ------------------------------------------------------------ pizza
+  function drawPizza() {
+    var byKey = {};
+    P.metrics.forEach(function (m) { byKey[m.key] = m; });
+    var slices = [];
+    P.category_order.forEach(function (cat) {
+      P.pizza.forEach(function (k) { var m = byKey[k]; if (m && m.category === cat) slices.push(m); });
+    });
+    var box = document.getElementById("pizza");
+    if (!slices.length) { document.getElementById("views").hidden = true; return false; }
+    var W = 560, H = 470, cx = W / 2, cy = 232, r0 = 30, R = 150, n = slices.length, step = 2 * Math.PI / n;
+    var s = svg("svg", { viewBox: "0 0 " + W + " " + H, role: "img",
+      "aria-label": "Pizza chart of " + n + " percentiles; the bar view lists the same numbers." });
+    function pt(r, a) { return [cx + r * Math.sin(a), cy - r * Math.cos(a)]; }
+    function sector(ri, ro, a0, a1) {
+      var p1 = pt(ri, a0), p2 = pt(ro, a0), p3 = pt(ro, a1), p4 = pt(ri, a1), big = a1 - a0 > Math.PI ? 1 : 0;
+      return "M" + p1 + "L" + p2 + "A" + ro + " " + ro + " 0 " + big + " 1 " + p3 + "L" + p4 + "A" + ri + " " + ri + " 0 " + big + " 0 " + p1 + "Z";
+    }
+    [25, 50, 75, 100].forEach(function (v) {
+      s.appendChild(svg("circle", { cx: cx, cy: cy, r: r0 + (R - r0) * v / 100, fill: "none",
+        stroke: v === 50 ? "var(--axis)" : "var(--grid)", "stroke-width": 1 }));
+    });
+    var prevCat = null;
+    slices.forEach(function (m, i) {
+      var a0 = i * step, a1 = (i + 1) * step, mid = (a0 + a1) / 2;
+      var g = svg("g", { "class": "wedge", tabindex: "0",
+        "aria-label": m.label + ": " + (m.percentile == null ? "not ranked" : ordinal(m.percentile) + " percentile") });
+      g.appendChild(svg("path", { d: sector(r0, R, a0, a1), fill: "var(--accent-wash)", stroke: "var(--surface)", "stroke-width": 2 }));
+      if (m.percentile != null) {
+        var rr = r0 + (R - r0) * Math.max(m.percentile, 2) / 100;
+        g.appendChild(svg("path", { "class": "fill", d: sector(r0, rr, a0, a1), fill: "var(--accent)", stroke: "var(--surface)", "stroke-width": 2 }));
+        var inside = m.percentile >= 30, tp = pt(inside ? rr - 13 : rr + 11, mid);
+        var t = svg("text", { x: tp[0], y: tp[1], "text-anchor": "middle", "dominant-baseline": "central",
+          "font-size": 11.5, "font-weight": 650, fill: inside ? "#ffffff" : "var(--ink)" });
+        t.textContent = m.percentile; g.appendChild(t);
+      }
+      bindTip(g, function (evt) {
+        showTip(evt, m.label, [m.percentile == null ? "Not enough attempts to rate"
+          : ordinal(m.percentile) + " percentile · ranked " + m.rank + " of " + m.pool_size, "Value: " + metricValue(m) + " · " + m.category], m.definition);
+      });
+      s.appendChild(g);
+      if (m.category !== prevCat) {
+        var e1 = pt(r0, a0), e2 = pt(R + 8, a0);
+        s.appendChild(svg("line", { x1: e1[0], y1: e1[1], x2: e2[0], y2: e2[1], stroke: "var(--axis)", "stroke-width": 1.5 }));
+        prevCat = m.category;
+      }
+      // Labels sit outside the ring, anchored away from the centre so they never cross it.
+      var lp = pt(R + 16, mid), sx = Math.sin(mid);
+      var anchor = sx > 0.2 ? "start" : sx < -0.2 ? "end" : "middle";
+      var words = m.label.split(" "), lines = [m.label];
+      if (m.label.length > 15 && words.length > 1) {
+        var half = Math.ceil(words.length / 2);
+        lines = [words.slice(0, half).join(" "), words.slice(half).join(" ")];
+      }
+      var label = svg("text", { x: lp[0], y: lp[1], "text-anchor": anchor, "font-size": 12,
+        fill: m.percentile == null ? "var(--muted)" : "var(--ink-2)" });
+      lines.forEach(function (line, j) {
+        var ts = svg("tspan", { x: lp[0], dy: j === 0 ? (lines.length > 1 ? "-0.35em" : "0.35em") : "1.15em" });
+        ts.textContent = line; label.appendChild(ts);
+      });
+      s.appendChild(label);
+    });
+    var centre = svg("circle", { cx: cx, cy: cy, r: r0 - 2, fill: "var(--surface)", stroke: "var(--grid)" });
+    s.appendChild(centre);
+    box.appendChild(s);
+    var cats = [];
+    slices.forEach(function (m) { if (cats.indexOf(m.category) === -1) cats.push(m.category); });
+    document.getElementById("pizza-caption").textContent = "Clockwise from the top: " + cats.join(", ") +
+      ". Each slice is a percentile; the ring marks 50. Hover a slice for the number behind it, or switch to bars for every metric.";
+    return true;
+  }
+  var views = document.getElementById("views");
+  if (drawPizza()) {
+    // Pizza labels get too small to read on a phone, so narrow screens start on the bars.
+    var startOn = window.innerWidth < 560 ? 1 : 0;
+    document.getElementById("pizza-view").hidden = startOn !== 0;
+    document.getElementById("bars-view").hidden = startOn !== 1;
+    [["Pizza", "pizza-view"], ["Bars", "bars-view"]].forEach(function (v, i) {
+      var b = el("button", { role: "tab", type: "button", "aria-selected": i === startOn ? "true" : "false" }, v[0]);
+      b.addEventListener("click", function () {
+        Array.prototype.forEach.call(views.children, function (c) { c.setAttribute("aria-selected", "false"); });
+        b.setAttribute("aria-selected", "true");
+        document.getElementById("pizza-view").hidden = v[1] !== "pizza-view";
+        document.getElementById("bars-view").hidden = v[1] !== "bars-view";
+        hideTip();
+      });
+      views.appendChild(b);
+    });
+  } else {
+    document.getElementById("pizza-view").hidden = true;
+    document.getElementById("bars-view").hidden = false;
+  }
 
   // ------------------------------------------------------------ pitch maps
   function pitch() {
@@ -529,7 +645,12 @@ footer { margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--grid);
   }
   P.similar.forEach(function (s) {
     var tr = el("tr");
-    var td = el("td"); td.appendChild(el("div", null, s.name)); td.appendChild(el("div", { "class": "t" }, s.team + " · " + s.position));
+    var td = el("td"), nameBox = el("div");
+    if (D.home && s.u) {
+      nameBox.appendChild(el("a", { "class": "pl", href: D.home + s.u }, s.name));
+      nameBox.appendChild(el("a", { "class": "vs", href: D.home + "compare.html?a=" + encodeURIComponent(selfPath) + "&b=" + encodeURIComponent(s.u) }, "compare"));
+    } else nameBox.textContent = s.name;
+    td.appendChild(nameBox); td.appendChild(el("div", { "class": "t" }, s.team + " · " + s.position));
     tr.appendChild(td);
     tr.appendChild(el("td", { "class": "num" }, s.minutes.toLocaleString()));
     tr.appendChild(el("td", { "class": "num" }, s.similarity.toFixed(2)));
@@ -556,6 +677,8 @@ footer { margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--grid);
   }
   if (D.home) {
     var h = document.getElementById("home"); h.href = D.home; h.hidden = false;
+    var c = document.getElementById("compare-link");
+    c.href = D.home + "compare.html?a=" + encodeURIComponent(selfPath); c.hidden = false;
   }
   var defs = document.getElementById("defs");
   P.metrics.forEach(function (m) { defs.appendChild(el("dt", null, m.label)); defs.appendChild(el("dd", null, m.definition)); });

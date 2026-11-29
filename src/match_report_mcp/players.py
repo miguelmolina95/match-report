@@ -76,3 +76,24 @@ def cli() -> None:
     out = args.out or Path.cwd() / default.name
     out.write_text(html, encoding="utf-8")
     print(out.resolve())
+
+
+def compare(key_a: str, key_b: str, progress=None) -> dict:
+    """Two profiles side by side, metric by metric, with caveats about fairness."""
+    a, _, _ = load(key_a, progress)
+    b, _, _ = load(key_b, progress)
+    notes = []
+    if a["source"] != b["source"]:
+        notes.append("Different data sources with different models: only shared metrics are listed, "
+                     "and their percentiles are not directly comparable.")
+    if a["group"] != b["group"]:
+        notes.append(f"Different roles: {a['player']['name']} is ranked among {a['role_plural']} and "
+                     f"{b['player']['name']} among {b['role_plural']}.")
+    b_rows = {m["key"]: m for m in b["metrics"]}
+    rows = [{"key": m["key"], "label": m["label"], "category": m["category"],
+             "a_value": m["value"], "a_percentile": m["percentile"],
+             "b_value": b_rows[m["key"]]["value"], "b_percentile": b_rows[m["key"]]["percentile"]}
+            for m in a["metrics"] if m["key"] in b_rows]
+    def side(p):
+        return {"player": p["player"], "role": p["role"], "source": p["source"], "comparison": p["comparison"]["description"]}
+    return {"a": side(a), "b": side(b), "notes": notes, "metrics": rows}

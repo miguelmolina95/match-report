@@ -30,6 +30,29 @@ body { background: var(--page); color: var(--ink); font: 15px/1.5 system-ui, -ap
 main { max-width: 1040px; margin: 0 auto; padding: 40px 24px 48px; }
 h1 { font-size: 36px; line-height: 1.1; letter-spacing: -0.02em; margin: 0; }
 .lede { color: var(--ink-2); max-width: 68ch; margin: 12px 0 0; }
+nav.top { display: flex; gap: 16px; margin-bottom: 18px; font-size: 14px; }
+nav.top a { color: var(--accent); text-decoration: none; }
+nav.top a:hover { text-decoration: underline; }
+h2.section { font-size: 20px; letter-spacing: -0.01em; margin: 36px 0 0; }
+.mls { margin-top: 28px; }
+.mls-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; }
+.mls-head h2 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+.mls-head a { color: var(--accent); text-decoration: none; font-size: 14px; }
+.mls-head a:hover { text-decoration: underline; }
+.rails { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 14px; }
+.rail { background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; padding: 16px 18px 8px; }
+.rail h3 { font-size: 15px; margin: 0; }
+.rail .sub { margin: 2px 0 8px; }
+.rail ol { list-style: none; margin: 0; padding: 0; counter-reset: rank; }
+.rail li { counter-increment: rank; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 6px; margin: 0 -6px; border-top: 1px solid var(--grid); border-radius: 6px; }
+.rail li:first-child { border-top: 0; }
+.rail li:hover { background: var(--accent-wash); }
+.rail li::before { content: counter(rank); color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.rail li a { color: var(--ink); text-decoration: none; font-weight: 600; }
+.rail li a::after { content: ""; position: absolute; inset: 0; }
+.rail li { position: relative; }
+.rail .stat { text-align: right; font-variant-numeric: tabular-nums; font-weight: 650; white-space: nowrap; }
+.rail .stat .sub { font-weight: 400; margin: 0; }
 .controls { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 28px; }
 input, select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--ring); border-radius: 8px; padding: 9px 12px; width: 100%; min-width: 0; }
 input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -57,6 +80,7 @@ footer { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--grid);
 footer img { height: 22px; width: auto; background: #fff; border-radius: 4px; padding: 3px 6px; vertical-align: middle; margin-right: 8px; }
 @media (max-width: 760px) {
   .controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rails { grid-template-columns: minmax(0, 1fr); }
   .controls input { grid-column: 1 / -1; }
   section.about { grid-template-columns: minmax(0, 1fr); }
   .hide-sm { display: none; }
@@ -71,10 +95,32 @@ footer img { height: 22px; width: auto; background: #fff; border-radius: 4px; pa
 <body>
 <main>
   <header>
+    <nav class="top" aria-label="Site"><a href="./">Players</a><a href="compare.html">Compare players</a></nav>
     <h1>Football scouting reports</h1>
     <p class="lede">Season profiles for <span id="total">thousands of</span> outfield players: percentiles against everyone in the same role and league-season, and the players with the most similar style. Built from free data, refreshed daily.</p>
   </header>
 
+  <section class="mls" id="mls" hidden aria-labelledby="mls-h">
+    <div class="mls-head">
+      <h2 id="mls-h">MLS <span id="mls-season"></span></h2>
+      <a id="mls-all" href="?league=MLS">All MLS players</a>
+      <a href="compare.html">Compare two players</a>
+    </div>
+    <div class="rails">
+      <div class="rail" id="form-rail">
+        <h3>In form</h3>
+        <p class="sub" id="form-sub"></p>
+        <ol id="form"></ol>
+      </div>
+      <div class="rail">
+        <h3>Season leaders</h3>
+        <p class="sub">Goals added above an average player in the same position, regular season</p>
+        <ol id="leaders"></ol>
+      </div>
+    </div>
+  </section>
+
+  <h2 class="section" id="search-h">All players</h2>
   <div class="controls" role="search">
     <input id="q" type="search" placeholder="Search a player or team" aria-label="Search a player or team" autocomplete="off">
     <select id="league" aria-label="League"><option value="">All leagues</option></select>
@@ -212,6 +258,41 @@ footer img { height: 22px; width: auto; background: #fff; border-radius: 4px; pa
       : list.length.toLocaleString() + " of " + all.length.toLocaleString() + " player-seasons";
   }
 
+  function signed(v, dp) { return (v > 0 ? "+" : v < 0 ? "\u2212" : "") + Math.abs(v).toFixed(dp); }
+  function fmtDate(iso) { return new Date(iso + "T12:00:00Z").toLocaleDateString(undefined, { month: "short", day: "numeric" }); }
+  function railItem(list, name, href, sub, stat, statSub) {
+    var li = el("li"), mid = el("div");
+    mid.appendChild(el("a", { href: href }, name));
+    mid.appendChild(el("div", { "class": "sub" }, sub));
+    li.appendChild(mid);
+    var st = el("div", { "class": "stat" }, stat);
+    st.appendChild(el("div", { "class": "sub" }, statSub));
+    li.appendChild(st);
+    list.appendChild(li);
+  }
+  function drawMls(d) {
+    var mls = all.filter(function (r) { return r.c === "MLS"; });
+    if (!mls.length) return;
+    var latest = mls.reduce(function (m, r) { return r.s > m ? r.s : m; }, "");
+    document.getElementById("mls").hidden = false;
+    document.getElementById("mls-season").textContent = latest;
+    document.getElementById("mls-all").href = "?league=MLS&season=" + latest;
+    var leaders = mls.filter(function (r) { return r.s === latest && r.gp != null; })
+      .sort(function (a, b) { return b.gp - a.gp; }).slice(0, 10);
+    var lb = document.getElementById("leaders");
+    leaders.forEach(function (r) {
+      railItem(lb, r.n, r.u, r.t + " · " + r.pos, signed(r.gp, 2), r.m.toLocaleString() + " min");
+    });
+    var f = d.in_form, fb = document.getElementById("form");
+    if (!f || !f.players.length) { document.getElementById("form-rail").hidden = true; return; }
+    document.getElementById("form-sub").textContent = "Goals added per 90 above an average player in the same position, "
+      + fmtDate(f.start) + " to " + fmtDate(f.end) + ", playoffs included. " + f.min_minutes + "+ minutes.";
+    f.players.forEach(function (p) {
+      railItem(fb, p.name, p.u, p.team + " · " + p.position, signed(p.gplus_above_per90, 2) + " per 90",
+        p.goals + " G · " + p.assists + " A · " + p.minutes + " min");
+    });
+  }
+
   function update() { shown = PAGE; writeState(); render(); }
   q.addEventListener("input", update);
   [season, role].forEach(function (s) { s.addEventListener("change", update); });
@@ -227,7 +308,12 @@ footer img { height: 22px; width: auto; background: #fff; border-radius: 4px; pa
     });
     var leagues = {};
     all.forEach(function (r) { leagues[r.c] = 1; });
-    Object.keys(leagues).sort().forEach(function (c) { option(league, c, c); });
+    var first = ["MLS", "NWSL"];
+    Object.keys(leagues).sort(function (a, b) {
+      var ia = first.indexOf(a), ib = first.indexOf(b);
+      return (ia === -1 ? 9 : ia) - (ib === -1 ? 9 : ib) || (a < b ? -1 : 1);
+    }).forEach(function (c) { option(league, c, c); });
+    drawMls(d);
     document.getElementById("total").textContent = all.length.toLocaleString();
     document.getElementById("minmin").textContent = d.min_minutes;
     document.getElementById("built").textContent = "Updated " + d.built;

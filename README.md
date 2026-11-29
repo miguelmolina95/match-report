@@ -55,6 +55,8 @@ If the client cannot find the command, use its absolute path (`which match-repor
 | `find_players` | Search by name across both sources; returns a `report_key` per season |
 | `player_profile` | Per-90 rates, percentiles and similar players, as numbers |
 | `scouting_report` | The scouting page, written to disk, plus the numbers in it |
+| `compare_players` | Two player-seasons side by side, metric by metric, with fairness notes |
+| `in_form_players` | Who is playing best over the last few weeks of MLS or NWSL |
 
 All tools are read-only against public data. The server writes only to its cache, `~/.cache/match-report` (override with `MATCH_REPORT_CACHE`), which also holds the generated pages.
 
@@ -118,6 +120,13 @@ How the profile is built:
 ## Website
 
 `match-report-site` builds every scouting page as a static website: one self-contained page per outfield player-season with 900+ minutes, plus a search page that runs in the browser. There is no server to run.
+
+The home page leads with the current MLS season:
+
+- **In form:** goals added per 90 above an average player in the same position over the last five weeks of matches, playoffs included, for players with 360+ minutes in that window.
+- **Season leaders:** total goals added above average over the regular season.
+
+Every report has a pizza chart of the key percentiles, with a switch to bars for every metric. The compare page (`compare.html?a=…&b=…`) puts two player-seasons side by side as mirrored percentile bars, and flags comparisons across roles, league-seasons or data sources. Each report's similar players link straight to a comparison.
 
 ```bash
 match-report-site --out _site

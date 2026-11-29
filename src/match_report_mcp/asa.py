@@ -67,6 +67,8 @@ CATEGORY_ORDER = {
     "AM": ["Creating", "Goals added", "Shooting", "Passing"],
     "ST": ["Shooting", "Goals added", "Creating", "Passing"],
 }
+PIZZA = ["np_goals", "np_xg", "np_shots", "xg_per_shot", "xa", "key_passes", "passes", "pass_pct",
+         "pass_over_expected", "gplus_receiving", "gplus_dribbling", "gplus_passing", "gplus_interrupting", "gplus_total"]
 TOTAL_KEYS = ("np_goals", "np_xg", "pens", "pen_goals", "assists", "xa", "np_shots", "key_passes", "gplus_total", "gplus_above_total")
 
 
@@ -239,7 +241,7 @@ def load_player(league: str, season: str, player_id: str) -> tuple[dict, dict, d
 def profile_for(season: dict, player: dict) -> dict:
     label = f"the {season['competition']} {season['season']} regular season" + (" so far" if season["in_progress"] else "")
     prof = scouting.profile(player, season["players"], label, metrics=METRICS, category_order=CATEGORY_ORDER,
-                            tiles=asa_tiles, total_keys=TOTAL_KEYS)
+                            tiles=asa_tiles, total_keys=TOTAL_KEYS, pizza=PIZZA)
     prof["in_progress"] = season["in_progress"]
     return prof
 
@@ -262,3 +264,44 @@ def page(season: dict, player: dict, prof: dict, home: str | None = None) -> str
         "with a report built from StatsBomb data. The data is licensed CC BY-SA 4.0."
     )
     return scouting.render_page(season["competition"], season["season"], prof, SOURCE, method, breakdown=breakdown, home=home)
+
+
+# ------------------------------------------------------------------ form
+
+def in_form(league: str = "mls", days: int = 35, min_minutes: int = 360, n: int = 12) -> dict | None:
+    """Players with the most goals added per 90, above the average for their position,
+    over the last `days` days of matches in the current season (playoffs included).
+
+    The window ends at the latest played match, not today, so it still means
+    something after the season has finished.
+    """
+    if league not in LEAGUES:
+        raise LookupError(f"Unknown league {league!r}; American Soccer Analysis covers {', '.join(LEAGUES)}.")
+    year = str(datetime.date.today().year)
+    games = [g for g in _get(f"/{league}/games", {"season_name": year}, 86400) if g.get("status") == "FullTime"]
+    if not games:
+        return None
+    end = max(g["date_time_utc"][:10] for g in games)
+    start = (datetime.date.fromisoformat(end) - datetime.timedelta(days=days - 1)).isoformat()
+    window = {"start_date": start, "end_date": end}
+    gplus = _get(f"/{league}/players/goals-added", window, 86400)
+    xg = {r["player_id"]: r for r in _get(f"/{league}/players/xgoals", window, 86400)}
+    people, teams = _people(league), _teams(league)
+    rows = []
+    for r in gplus:
+        pos, minutes = r["general_position"], r["minutes_played"]
+        if pos == "GK" or minutes < min_minutes:
+            continue
+        above = sum(d["goals_added_above_avg"] for d in r["data"])
+        x = xg.get(r["player_id"], {})
+        team_ids = r["team_id"] if isinstance(r["team_id"], list) else [r["team_id"]]
+        rows.append({
+            "id": r["player_id"], "name": people.get(r["player_id"], {}).get("player_name", r["player_id"]),
+            "team": " / ".join(teams.get(t, t) for t in team_ids), "position": POSITION_LABEL.get(pos, pos),
+            "minutes": minutes, "gplus_above_per90": round(above * 90 / minutes, 3), "gplus_above": round(above, 2),
+            "goals": x.get("goals", 0), "assists": x.get("primary_assists", 0),
+            "xg": round(x.get("xgoals", 0), 2), "xa": round(x.get("xassists", 0), 2),
+        })
+    rows.sort(key=lambda r: -r["gplus_above_per90"])
+    return {"competition": LEAGUES[league][0], "season": year, "start": start, "end": end, "days": days,
+            "min_minutes": min_minutes, "players": rows[:n]}

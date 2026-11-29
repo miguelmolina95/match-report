@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compare Players</title>
+<meta name="description" content="Compare two footballers' season profiles side by side: percentiles against players in the same role.">
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f7; --surface: #fcfcfb; --ink: #0b0b0b; --ink-2: #52514e; --muted: #898781;
+  --grid: #e1e0d9; --axis: #c3c2b7; --ring: rgba(11, 11, 11, 0.10); --accent: #2a78d6; --accent-wash: rgba(42, 120, 214, 0.10);
+  --a: #2a78d6; --b: #eb6834; --warn-bg: #fdf3dc; --warn-ink: #5c4300;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+    --grid: #2c2c2a; --axis: #383835; --ring: rgba(255, 255, 255, 0.10); --accent: #3987e5; --accent-wash: rgba(57, 135, 229, 0.16);
+    --a: #3987e5; --b: #d95926; --warn-bg: #3a2f12; --warn-ink: #f3dca0;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+  --grid: #2c2c2a; --axis: #383835; --ring: rgba(255, 255, 255, 0.10); --accent: #3987e5; --accent-wash: rgba(57, 135, 229, 0.16);
+  --a: #3987e5; --b: #d95926; --warn-bg: #3a2f12; --warn-ink: #f3dca0;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body { background: var(--page); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+main { max-width: 1040px; margin: 0 auto; padding: 40px 24px 48px; }
+nav.top { display: flex; gap: 16px; margin-bottom: 18px; font-size: 14px; }
+nav.top a { color: var(--accent); text-decoration: none; }
+nav.top a:hover { text-decoration: underline; }
+h1 { font-size: 34px; line-height: 1.1; letter-spacing: -0.02em; margin: 0; }
+.lede { color: var(--ink-2); margin: 10px 0 0; max-width: 68ch; }
+.slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 24px; }
+.slot { background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; padding: 16px 18px; min-height: 120px; position: relative; }
+.slot .tag { display: flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: 12.5px; }
+.swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; flex: none; }
+.slot h2 { font-size: 22px; margin: 6px 0 2px; letter-spacing: -0.01em; }
+.slot .meta { color: var(--ink-2); font-size: 14px; }
+.slot .actions { margin-top: 10px; display: flex; gap: 14px; font-size: 14px; }
+.slot .actions a, .slot .actions button { color: var(--accent); text-decoration: none; background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
+.slot .actions a:hover, .slot .actions button:hover { text-decoration: underline; }
+input { font: inherit; color: var(--ink); background: var(--page); border: 1px solid var(--ring); border-radius: 8px; padding: 9px 12px; width: 100%; margin-top: 10px; }
+input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.results { list-style: none; margin: 6px 0 0; padding: 0; }
+.results li button { display: block; width: 100%; text-align: left; font: inherit; color: var(--ink); background: none; border: 0; border-radius: 6px; padding: 7px 8px; cursor: pointer; }
+.results li button:hover, .results li button:focus-visible { background: var(--accent-wash); outline: none; }
+.results .sub, .sub { color: var(--muted); font-size: 12.5px; }
+.suggest { margin-top: 10px; font-size: 13px; color: var(--ink-2); }
+.suggest button { font: inherit; font-size: 13px; color: var(--ink); background: var(--page); border: 1px solid var(--ring); border-radius: 999px; padding: 3px 10px; margin: 4px 6px 0 0; cursor: pointer; }
+.suggest button:hover { background: var(--accent-wash); }
+.warn { margin-top: 16px; background: var(--warn-bg); color: var(--warn-ink); border-radius: 8px; padding: 10px 14px; font-size: 14px; }
+.card { background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; padding: 18px 20px 20px; margin-top: 20px; }
+.card h2 { font-size: 16px; margin: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; font-size: 13.5px; color: var(--ink-2); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.cat h3 { font-size: 12px; font-weight: 650; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.06em; margin: 18px 0 4px; }
+.row { display: grid; grid-template-columns: minmax(0, 1.2fr) 36px minmax(0, 1fr) minmax(0, 1fr) 36px; align-items: center; gap: 8px; padding: 5px 6px; margin: 0 -6px; border-radius: 6px; }
+.row:hover, .row:focus-visible { background: var(--accent-wash); outline: none; }
+.row .label { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .pct { font-size: 13.5px; font-variant-numeric: tabular-nums; text-align: right; color: var(--ink-2); }
+.row .pct.b { text-align: left; }
+.row .pct.win { color: var(--ink); font-weight: 650; }
+.half { position: relative; height: 10px; }
+.half::before { content: ""; position: absolute; left: 0; right: 0; top: 4.5px; height: 1px; background: var(--grid); }
+.half.a { border-right: 1px solid var(--axis); }
+.half .bar { position: absolute; top: 1px; height: 8px; }
+.half.a .bar { right: 1px; background: var(--a); border-radius: 4px 0 0 4px; }
+.half.b .bar { left: 1px; background: var(--b); border-radius: 0 4px 4px 0; }
+.scale { display: grid; grid-template-columns: minmax(0, 1.2fr) 36px minmax(0, 1fr) minmax(0, 1fr) 36px; gap: 8px; margin-top: 12px; color: var(--muted); font-size: 11.5px; }
+.scale .l { display: flex; justify-content: space-between; } .scale .r { display: flex; justify-content: space-between; }
+.empty { color: var(--ink-2); padding: 8px 0; }
+footer { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--grid); color: var(--muted); font-size: 13px; }
+footer a { color: inherit; }
+#tip { position: fixed; z-index: 10; pointer-events: none; max-width: 300px; background: var(--surface); color: var(--ink); border: 1px solid var(--ring); border-radius: 8px; padding: 8px 10px; font-size: 13px; box-shadow: 0 6px 24px rgba(0,0,0,0.14); display: none; }
+#tip b { display: block; margin-bottom: 2px; }
+#tip .d { color: var(--ink-2); margin-top: 4px; }
+@media (max-width: 760px) {
+  .slots { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 520px) {
+  main { padding: 24px 16px 36px; }
+  h1 { font-size: 28px; }
+  .row, .scale { grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1fr) 30px; }
+  .row .label { grid-column: 1 / -1; }
+  .scale span:first-child { display: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <nav class="top" aria-label="Site"><a href="./">Players</a><a href="compare.html">Compare players</a></nav>
+  <h1>Compare players</h1>
+  <p class="lede">Pick two player-seasons. Each percentile is against that player's own comparison group: the same role, league, season and data source.</p>
+
+  <div class="slots">
+    <section class="slot" id="slot-a" aria-label="First player"></section>
+    <section class="slot" id="slot-b" aria-label="Second player"></section>
+  </div>
+  <div id="warn"></div>
+
+  <section class="card" id="chart" hidden aria-labelledby="chart-h">
+    <h2 id="chart-h">Percentiles side by side</h2>
+    <div class="legend" id="legend"></div>
+    <div id="rows"></div>
+    <div class="scale" aria-hidden="true"><span></span><span></span><span class="l"><span>100</span><span>0</span></span><span class="r"><span>0</span><span>100</span></span><span></span></div>
+  </section>
+
+  <footer>Data: StatsBomb Open Data and American Soccer Analysis (CC BY-SA 4.0). Each player's report page has the full method and sources.</footer>
+</main>
+<div id="tip" role="tooltip"></div>
+
+<script>
+(function () {
+  "use strict";
+  var params = new URLSearchParams(location.search);
+  var keys = { a: params.get("a"), b: params.get("b") };
+  var loaded = { a: null, b: null };
+  var index = [];
+  var tip = document.getElementById("tip");
+
+  function el(tag, attrs, text) {
+    var n = document.createElement(tag);
+    if (attrs) for (var k in attrs) n.setAttribute(k, attrs[k]);
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function fold(s) { return String(s).normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase(); }
+  function ordinal(n) { var s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
+  function value(m) {
+    if (m.value == null) return "–";
+    if (m.unit === "%") return Math.round(m.value * 100) + "%";
+    return Number(m.value).toFixed(Math.abs(m.value) >= 10 ? 1 : 2);
+  }
+  // Only report pages from this site, never an arbitrary URL from the query string.
+  function safe(path) { return path && /^p\/[a-z0-9-]+\.html$/.test(path) ? path : null; }
+
+  function setState() {
+    var p = new URLSearchParams();
+    if (keys.a) p.set("a", keys.a);
+    if (keys.b) p.set("b", keys.b);
+    var s = p.toString();
+    history.replaceState(null, "", s ? "?" + s : location.pathname);
+  }
+
+  function load(slot) {
+    var path = safe(keys[slot]);
+    if (!path) { keys[slot] = null; loaded[slot] = null; return Promise.resolve(); }
+    return fetch(path).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); }).then(function (html) {
+      var doc = new DOMParser().parseFromString(html, "text/html");
+      loaded[slot] = JSON.parse(doc.getElementById("report-data").textContent);
+    }).catch(function () { loaded[slot] = null; keys[slot] = null; });
+  }
+
+  function drawSlot(slot) {
+    var box = document.getElementById("slot-" + slot), D = loaded[slot];
+    box.textContent = "";
+    var tag = el("div", { "class": "tag" });
+    tag.appendChild(el("span", { "class": "swatch", style: "background: var(--" + slot + ")" }));
+    tag.appendChild(document.createTextNode(slot === "a" ? "First player" : "Second player"));
+    box.appendChild(tag);
+    if (D) {
+      var pl = D.profile.player;
+      box.appendChild(el("h2", null, pl.name));
+      box.appendChild(el("div", { "class": "meta" }, pl.team + " · " + pl.position));
+      box.appendChild(el("div", { "class": "meta" }, D.competition + " " + D.season + " · " + pl.minutes.toLocaleString() + " min · " + D.source.name));
+      var act = el("div", { "class": "actions" });
+      act.appendChild(el("a", { href: keys[slot] }, "View report"));
+      var change = el("button", { type: "button" }, "Change");
+      change.addEventListener("click", function () { keys[slot] = null; loaded[slot] = null; setState(); drawAll(); });
+      act.appendChild(change);
+      if (loaded.a && loaded.b) {
+        var swap = el("button", { type: "button" }, "Swap");
+        swap.addEventListener("click", function () {
+          var k = keys.a; keys.a = keys.b; keys.b = k; var l = loaded.a; loaded.a = loaded.b; loaded.b = l; setState(); drawAll();
+        });
+        act.appendChild(swap);
+      }
+      box.appendChild(act);
+      return;
+    }
+    var input = el("input", { type: "search", placeholder: "Search a player or team", "aria-label": "Search for the " + (slot === "a" ? "first" : "second") + " player", autocomplete: "off" });
+    var list = el("ul", { "class": "results" });
+    box.appendChild(input); box.appendChild(list);
+    input.addEventListener("input", function () {
+      list.textContent = "";
+      var words = fold(input.value).split(/\s+/).filter(Boolean);
+      if (!words.length) return;
+      index.filter(function (r) { return words.every(function (w) { return r._k.indexOf(w) !== -1; }); })
+        .sort(function (x, y) { return (y.s > x.s) - (y.s < x.s) || y.m - x.m; })
+        .slice(0, 8).forEach(function (r) {
+          var li = el("li"), b = el("button", { type: "button" });
+          b.appendChild(el("div", null, r.n));
+          b.appendChild(el("div", { "class": "sub" }, r.t + " · " + r.c + " " + r.s + " · " + r.pos));
+          b.addEventListener("click", function () { choose(slot, r.u); });
+          li.appendChild(b); list.appendChild(li);
+        });
+    });
+    var other = loaded[slot === "a" ? "b" : "a"];
+    if (other && other.profile.similar.some(function (s) { return s.u; })) {
+      var sg = el("div", { "class": "suggest" }, "Most similar to " + other.profile.player.name + ":");
+      sg.appendChild(el("br"));
+      other.profile.similar.filter(function (s) { return s.u; }).forEach(function (s) {
+        var b = el("button", { type: "button" }, s.name);
+        b.addEventListener("click", function () { choose(slot, s.u); });
+        sg.appendChild(b);
+      });
+      box.appendChild(sg);
+    }
+  }
+
+  function choose(slot, path) {
+    keys[slot] = path; setState();
+    load(slot).then(drawAll);
+  }
+
+  function showTip(evt, title, lines, desc) {
+    tip.textContent = "";
+    tip.appendChild(el("b", null, title));
+    lines.forEach(function (l) { tip.appendChild(el("div", null, l)); });
+    if (desc) tip.appendChild(el("div", { "class": "d" }, desc));
+    tip.style.display = "block";
+    var r = tip.getBoundingClientRect(), x, y;
+    if (evt.clientX != null && evt.type.indexOf("pointer") === 0) { x = evt.clientX + 14; y = evt.clientY + 14; }
+    else { var b = evt.target.getBoundingClientRect(); x = b.left; y = b.bottom + 6; }
+    if (x + r.width > innerWidth - 8) x = Math.max(8, x - r.width - 28);
+    if (y + r.height > innerHeight - 8) y = Math.max(8, y - r.height - 28);
+    tip.style.left = x + "px"; tip.style.top = y + "px";
+  }
+  function hideTip() { tip.style.display = "none"; }
+
+  function drawChart() {
+    var A = loaded.a, B = loaded.b, chart = document.getElementById("chart"), warn = document.getElementById("warn");
+    warn.textContent = "";
+    if (!A || !B) { chart.hidden = true; return; }
+    var notes = [];
+    if (A.source.name !== B.source.name) {
+      notes.push("These two reports come from different data sources with different models, so only the metrics they share are shown, and even those percentiles aren't directly comparable.");
+    } else if (A.competition !== B.competition || A.season !== B.season) {
+      notes.push("Different league-seasons: each percentile is against that player's own league and season.");
+    }
+    if (A.profile.group !== B.profile.group) {
+      notes.push("Different roles: " + A.profile.player.name + " is compared with " + (A.profile.role_plural || A.profile.role) + " and " + B.profile.player.name + " with " + (B.profile.role_plural || B.profile.role) + ".");
+    }
+    notes.forEach(function (t) { warn.appendChild(el("p", { "class": "warn" }, t)); });
+
+    var legend = document.getElementById("legend"); legend.textContent = "";
+    [["a", A], ["b", B]].forEach(function (x) {
+      var s = el("span");
+      s.appendChild(el("span", { "class": "swatch", style: "background: var(--" + x[0] + ")" }));
+      s.appendChild(document.createTextNode(x[1].profile.player.name + " · " + x[1].competition + " " + x[1].season));
+      legend.appendChild(s);
+    });
+
+    var bKeys = {};
+    B.profile.metrics.forEach(function (m) { bKeys[m.key] = m; });
+    var rowsBox = document.getElementById("rows"); rowsBox.textContent = "";
+    var any = false;
+    A.profile.category_order.forEach(function (cat) {
+      var pairs = A.profile.metrics.filter(function (m) { return m.category === cat && bKeys[m.key]; })
+        .map(function (m) { return [m, bKeys[m.key]]; });
+      if (!pairs.length) return;
+      any = true;
+      var box = el("div", { "class": "cat" });
+      box.appendChild(el("h3", null, cat));
+      pairs.forEach(function (pr) {
+        var a = pr[0], b = pr[1];
+        var row = el("div", { "class": "row", tabindex: "0",
+          "aria-label": a.label + ": " + A.profile.player.name + " " + (a.percentile == null ? "not ranked" : ordinal(a.percentile)) + ", " + B.profile.player.name + " " + (b.percentile == null ? "not ranked" : ordinal(b.percentile)) });
+        row.appendChild(el("span", { "class": "label" }, a.label));
+        var ap = el("span", { "class": "pct" }, a.percentile == null ? "–" : String(a.percentile));
+        var bp = el("span", { "class": "pct b" }, b.percentile == null ? "–" : String(b.percentile));
+        if (a.percentile != null && b.percentile != null && a.percentile !== b.percentile) (a.percentile > b.percentile ? ap : bp).classList.add("win");
+        var ha = el("span", { "class": "half a", "aria-hidden": "true" }), hb = el("span", { "class": "half b", "aria-hidden": "true" });
+        if (a.percentile != null) { var ba = el("span", { "class": "bar" }); ba.style.width = "calc(" + Math.max(a.percentile, 1.5) + "% - 1px)"; ha.appendChild(ba); }
+        if (b.percentile != null) { var bb = el("span", { "class": "bar" }); bb.style.width = "calc(" + Math.max(b.percentile, 1.5) + "% - 1px)"; hb.appendChild(bb); }
+        row.appendChild(ap); row.appendChild(ha); row.appendChild(hb); row.appendChild(bp);
+        var tipFn = function (evt) {
+          showTip(evt, a.label, [
+            A.profile.player.name + ": " + value(a) + (a.percentile == null ? "" : " · " + ordinal(a.percentile) + " percentile"),
+            B.profile.player.name + ": " + value(b) + (b.percentile == null ? "" : " · " + ordinal(b.percentile) + " percentile"),
+          ], a.definition);
+        };
+        row.addEventListener("pointerenter", tipFn); row.addEventListener("pointermove", tipFn);
+        row.addEventListener("pointerleave", hideTip); row.addEventListener("focus", tipFn); row.addEventListener("blur", hideTip);
+        box.appendChild(row);
+      });
+      rowsBox.appendChild(box);
+    });
+    if (!any) rowsBox.appendChild(el("p", { "class": "empty" }, "These reports share no metrics to compare."));
+    chart.hidden = false;
+    document.title = A.profile.player.name + " vs " + B.profile.player.name + " · Compare players";
+  }
+
+  function drawAll() { drawSlot("a"); drawSlot("b"); drawChart(); }
+
+  fetch("index.json").then(function (r) { return r.json(); }).then(function (d) {
+    index = d.players.map(function (r) { r._k = fold(r.n + " " + r.t); return r; });
+  }).catch(function () {}).then(function () {
+    return Promise.all([load("a"), load("b")]);
+  }).then(function () { setState(); drawAll(); });
+})();
+</script>
+</body>
+</html>

@@ -96,6 +96,10 @@ METRICS = [
     ("dribbled_past", "Times dribbled past", "Ball security", "dribbled_past", None, True, 0, "Times an opponent got past them, per 90. Lower is better."),
 ]
 METRIC_KEYS = [m[0] for m in METRICS]
+# A pizza with every metric is unreadable; these are the ones it shows, one or more per category.
+PIZZA = ["np_goals", "np_xg", "np_shots", "xa", "key_passes", "box_passes", "passes_completed", "pass_pct",
+         "prog_passes", "prog_carries", "dribbles_completed", "pressures", "tackles_won", "interceptions",
+         "recoveries", "aerials_won"]
 
 
 def _dist_to_goal(p) -> float:
@@ -465,7 +469,7 @@ def statsbomb_tiles(player: dict) -> list[list[str]]:
 
 
 def profile(player: dict, pool_players: list[dict], pool_label: str, metrics=METRICS,
-            category_order=CATEGORY_ORDER, tiles=statsbomb_tiles, total_keys=TOTAL_KEYS) -> dict:
+            category_order=CATEGORY_ORDER, tiles=statsbomb_tiles, total_keys=TOTAL_KEYS, pizza=PIZZA) -> dict:
     """Per-90 values, percentiles against same-role peers, and the most similar players.
 
     Source-agnostic: each data source passes its own metric list, category order and
@@ -489,7 +493,7 @@ def profile(player: dict, pool_players: list[dict], pool_label: str, metrics=MET
 
     return {
         "player": {k: player.get(k) for k in ("id", "name", "country", "team", "teams", "position", "minutes", "apps", "starts")},
-        "role": GROUP_LABEL[group][0], "group": group,
+        "role": GROUP_LABEL[group][0], "role_plural": GROUP_LABEL[group][1], "group": group,
         "comparison": {"description": f"{len(peers)} {GROUP_LABEL[group][1]} with {MIN_MINUTES}+ minutes in {pool_label}",
                        "players": len(peers), "min_minutes": MIN_MINUTES},
         "small_sample": player["minutes"] < MIN_MINUTES,
@@ -497,6 +501,7 @@ def profile(player: dict, pool_players: list[dict], pool_label: str, metrics=MET
         "tiles": tiles(player),
         "category_order": category_order.get(group, category_order["CM"]),
         "metrics": rows,
+        "pizza": [k for k in pizza if any(r["key"] == k for r in rows)],
         "similar": similar_players(player, peers, peer_values, mine, metrics),
     }
 

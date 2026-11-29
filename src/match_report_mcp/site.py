@@ -45,46 +45,59 @@ def _prepare(out: Path) -> None:
 
 def _entry(player: dict, prof: dict, competition: str, season: str, source: str, url: str, in_progress=False) -> dict:
     t = prof["totals"]
-    return {"n": player["name"], "t": player["team"], "c": competition, "s": season, "src": source,
-            "pos": player["position"], "r": prof["group"], "m": player["minutes"],
-            "g": t.get("np_goals", 0), "a": t.get("assists", 0), "u": url, "live": in_progress}
+    row = {"id": player["id"], "n": player["name"], "t": player["team"], "c": competition, "s": season, "src": source,
+           "pos": player["position"], "r": prof["group"], "m": player["minutes"],
+           "g": t.get("np_goals", 0), "a": t.get("assists", 0), "u": url, "live": in_progress}
+    if "gplus_above_total" in t:
+        row["gp"] = round(t["gplus_above_total"], 2)
+    return row
+
+
+def _season_pages(out: Path, players: list[dict], profile_of, render, slug_parts) -> tuple[list[tuple], dict]:
+    """Profile every eligible player first, so each page can link to its similar players' pages."""
+    profiles = [(p, profile_of(p)) for p in players]
+    urls = {p["id"]: f"p/{_slug(*slug_parts(p))}.html" for p, _ in profiles}
+    for p, prof in profiles:
+        for sim in prof["similar"]:
+            sim["u"] = urls.get(sim["id"])
+        (out / urls[p["id"]]).write_text(render(p, prof), encoding="utf-8")
+    return profiles, urls
 
 
 def build(out: Path, sources: list[str], min_minutes: int, log=print) -> dict:
     started = time.time()
     _prepare(out)
-    index, counts = [], {}
+    index, counts, in_form = [], {}, None
+
+    def eligible(players):
+        return [p for p in players if p["group"] != "GK" and p["minutes"] >= min_minutes]
 
     if "statsbomb" in sources:
-        logo = None
         try:
             resp = requests.get(STATSBOMB_LOGO, timeout=30)
             resp.raise_for_status()
             (out / "assets" / "statsbomb-logo.png").write_bytes(resp.content)
-            logo = "../assets/statsbomb-logo.png"
         except requests.RequestException as exc:
             # StatsBomb's terms require their logo on published analysis, so a site
             # without it must not go out.
             sys.exit(f"Could not download the StatsBomb logo, which their terms require on published pages: {exc}")
-        source = dict(scouting.SOURCE, logo=logo)
+        source = dict(scouting.SOURCE, logo="../assets/statsbomb-logo.png")
         for meta in scouting.full_seasons():
             log(f"StatsBomb {meta['competition']} {meta['season']}...")
             season = scouting.build_season(meta["competition_id"], meta["season_id"])
             label = f"{season['competition']} {season['season']}"
-            n = 0
-            for player in season["players"]:
-                if player["group"] == "GK" or player["minutes"] < min_minutes:
-                    continue
-                prof = scouting.profile(player, season["players"], label)
-                name = _slug(player["name"], season["competition"], season["season"], player["id"]) + ".html"
-                (out / "p" / name).write_text(scouting.statsbomb_page(season, player, prof, source=source, home="../"),
-                                              encoding="utf-8")
-                index.append(_entry(player, prof, season["competition"], season["season"], "StatsBomb", f"p/{name}"))
-                n += 1
-            counts[label] = n
+            profiles, urls = _season_pages(
+                out, eligible(season["players"]),
+                lambda p: scouting.profile(p, season["players"], label),
+                lambda p, prof: scouting.statsbomb_page(season, p, prof, source=source, home="../"),
+                lambda p: (p["name"], season["competition"], season["season"], p["id"]))
+            index += [_entry(p, prof, season["competition"], season["season"], "StatsBomb", urls[p["id"]])
+                      for p, prof in profiles]
+            counts[label] = len(profiles)
 
     if "asa" in sources:
         year = datetime.date.today().year
+        current_mls_urls = {}
         for league, (competition, first) in asa.LEAGUES.items():
             for y in range(first, year + 1):
                 try:
@@ -92,25 +105,33 @@ def build(out: Path, sources: list[str], min_minutes: int, log=print) -> dict:
                 except LookupError:
                     continue  # a season that hasn't started, or one ASA doesn't have
                 log(f"American Soccer Analysis {competition} {y}...")
-                n = 0
-                for player in season["players"]:
-                    if player["group"] == "GK" or player["minutes"] < min_minutes:
-                        continue
-                    prof = asa.profile_for(season, player)
-                    name = _slug(player["name"], competition, y, player["id"]) + ".html"
-                    (out / "p" / name).write_text(asa.page(season, player, prof, home="../"), encoding="utf-8")
-                    index.append(_entry(player, prof, competition, str(y), "American Soccer Analysis", f"p/{name}",
-                                        season["in_progress"]))
-                    n += 1
-                counts[f"{competition} {y}"] = n
+                profiles, urls = _season_pages(
+                    out, eligible(season["players"]),
+                    lambda p: asa.profile_for(season, p),
+                    lambda p, prof: asa.page(season, p, prof, home="../"),
+                    lambda p: (p["name"], competition, y, p["id"]))
+                index += [_entry(p, prof, competition, str(y), "American Soccer Analysis", urls[p["id"]], season["in_progress"])
+                          for p, prof in profiles]
+                counts[f"{competition} {y}"] = len(profiles)
+                if league == "mls" and y == year:
+                    current_mls_urls = urls
+        log("MLS form over the last five weeks...")
+        in_form = asa.in_form("mls")
+        if in_form:
+            # Only players with a season page can be linked; the rest drop off the list.
+            kept = []
+            for p in in_form["players"]:
+                if p["id"] in current_mls_urls:
+                    kept.append(dict(p, u=current_mls_urls[p["id"]]))
+            in_form["players"] = kept[:10]
 
     index.sort(key=lambda r: (data.fold(r["n"]), r["s"]))
     built = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-    (out / "index.json").write_text(json.dumps({"built": built, "min_minutes": min_minutes, "players": index},
-                                               ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    page = files(__package__).joinpath("site_index.html").read_text(encoding="utf-8")
-    (out / "index.html").write_text(page, encoding="utf-8")
-    shutil.copy(out / "index.html", out / "404.html")
+    (out / "index.json").write_text(json.dumps({"built": built, "min_minutes": min_minutes, "in_form": in_form,
+                                                "players": index}, ensure_ascii=False, separators=(",", ":")),
+                                    encoding="utf-8")
+    for template, name in (("site_index.html", "index.html"), ("site_compare.html", "compare.html"), ("site_404.html", "404.html")):
+        (out / name).write_text(files(__package__).joinpath(template).read_text(encoding="utf-8"), encoding="utf-8")
     size = sum(f.stat().st_size for f in out.rglob("*") if f.is_file())
     return {"pages": len(index), "seasons": counts, "bytes": size, "seconds": round(time.time() - started)}
 

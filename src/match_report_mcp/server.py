@@ -24,7 +24,7 @@ except ImportError:  # mcp 1.x, where the same class was called FastMCP
     from mcp.server.fastmcp import Context, Image
     from mcp.server.fastmcp.exceptions import ToolError
 
-from . import data, players, report, scouting
+from . import asa, data, players, report, scouting
 
 INSTRUCTIONS = """\
 Football (soccer) match analysis from StatsBomb Open Data: a free, curated sample of
@@ -42,7 +42,8 @@ Player scouting (list_scouting_seasons) has two sources, never mixed:
 - American Soccer Analysis: every MLS season since 2013 and NWSL since 2016, including
   the current one. Season totals with ASA's own xG and goals added (g+); no pitch maps.
 Flow: find_players -> scouting_report (an HTML page) or player_profile (numbers only),
-passing the report_key from the search. Percentiles compare a player with others in the
+passing the report_key from the search; compare_players puts two side by side, and
+in_form_players lists who is playing best over the last few weeks of MLS or NWSL. Percentiles compare a player with others in the
 same role, league-season and source; never compare percentiles across sources, since
 the providers' models differ. If a player isn't in either source, say so plainly.
 """
@@ -253,6 +254,39 @@ async def scouting_report(
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(html, encoding="utf-8")
     return {"page": str(path), "url": path.as_uri(), "profile": prof}
+
+
+@server.tool()
+async def compare_players(
+    report_key_a: Annotated[str, Field(description="report_key of the first player-season, from find_players")],
+    report_key_b: Annotated[str, Field(description="report_key of the second player-season, from find_players")],
+    ctx: Context,
+) -> dict:
+    """Two player-seasons side by side, metric by metric: per-90 value and percentile for each.
+
+    Each percentile is against that player's own comparison group (role, league, season,
+    source). Read `notes` before drawing conclusions: comparing across sources or roles
+    is shown but flagged, because the numbers aren't on the same scale.
+    """
+    return await _in_thread(ctx, lambda progress=None: players.compare(report_key_a, report_key_b, progress))
+
+
+@server.tool()
+async def in_form_players(
+    ctx: Context,
+    league: Annotated[str, Field(description="'mls' or 'nwsl'")] = "mls",
+    days: Annotated[int, Field(ge=7, le=120, description="Length of the window, ending at the latest played match")] = 35,
+) -> dict:
+    """Who is playing best right now: goals added per 90 above an average player in the
+    same position, over the last few weeks of the current season (playoffs included).
+
+    Short windows are noisy; mention the minutes behind a number. Each player also has a
+    full-season report via find_players.
+    """
+    result = await _in_thread(ctx, lambda progress=None: asa.in_form(league, days))
+    if not result:
+        raise ToolError(f"No played {league.upper()} matches found for this season yet.")
+    return result
 
 
 def main() -> None:
